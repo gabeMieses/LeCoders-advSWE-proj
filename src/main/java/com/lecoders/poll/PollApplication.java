@@ -9,6 +9,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
  */
 @SpringBootApplication
+// PMD UseUtilityClass is a false positive here: Spring instantiates this class as a
+// configuration bean, so it cannot have the private constructor PMD suggests.
+@SuppressWarnings("PMD.UseUtilityClass")
 public class PollApplication {
 
     /**

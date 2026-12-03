@@ -27,6 +27,9 @@
         <jacoco.version>0.8.13</jacoco.version>
         <!-- Minimum branch coverage required by `mvn verify` (iteration 1: 55%, iteration 2: 80%). -->
         <jacoco.branch.minimum>0.55</jacoco.branch.minimum>
+        <!-- Static analysis bug finders (iteration 2). -->
+        <pmd.plugin.version>3.28.0</pmd.plugin.version>
+        <spotbugs.plugin.version>4.9.8.1</spotbugs.plugin.version>
     </properties>
 
     <dependencies>
@@ -123,6 +126,65 @@
                                 </rule>
                             </rules>
                         </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Static analysis bug finder #1: PMD with its recommended Java ruleset (quickstart,
+                 minus DanglingJavadoc: see config/pmd/ruleset.xml), run on service code only.
+                 `mvn verify` fails if PMD reports anything.
+                 Run: mvn compile pmd:pmd   (reports: target/pmd.xml, target/reports/pmd.html)
+                 AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <version>${pmd.plugin.version}</version>
+                <configuration>
+                    <rulesets>
+                        <ruleset>config/pmd/ruleset.xml</ruleset>
+                    </rulesets>
+                    <targetJdk>${java.version}</targetJdk>
+                    <includeTests>false</includeTests>
+                    <linkXRef>false</linkXRef>
+                    <printFailingErrors>true</printFailingErrors>
+                    <failOnViolation>true</failOnViolation>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>pmd-check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Static analysis bug finder #2: SpotBugs on compiled service code, maximum effort,
+                 default (medium) confidence threshold. False positives are excluded, with reasons,
+                 in config/spotbugs/exclude.xml. `mvn verify` fails if SpotBugs reports anything.
+                 Run: mvn compile spotbugs:spotbugs   (reports: target/spotbugsXml.xml,
+                 target/spotbugs.html)
+                 AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>${spotbugs.plugin.version}</version>
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>Medium</threshold>
+                    <xmlOutput>true</xmlOutput>
+                    <htmlOutput>true</htmlOutput>
+                    <excludeFilterFile>config/spotbugs/exclude.xml</excludeFilterFile>
+                    <failOnError>true</failOnError>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>spotbugs-check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
                     </execution>
                 </executions>
             </plugin>

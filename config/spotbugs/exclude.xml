@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SpotBugs findings excluded as false positives, each with its reason.
+
+    EI_EXPOSE_REP2 in the constructors of PollController, ResultsService and
+    RepositoryRankedBallotStore: SpotBugs warns that these constructors store a reference to a
+    mutable object (PollRepository, BallotRepository) passed in from outside. These are Spring
+    singletons injected through the constructor; sharing the one repository instance between
+    components is the intended design (copying it would give each component its own, empty,
+    data store). Only constructor injection of repositories is excluded, nothing else.
+
+    AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+-->
+<FindBugsFilter>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Or>
+            <Class name="com.lecoders.poll.PollController"/>
+            <Class name="com.lecoders.poll.results.ResultsService"/>
+            <Class name="com.lecoders.poll.results.RepositoryRankedBallotStore"/>
+        </Or>
+        <Method name="&lt;init&gt;"/>
+    </Match>
+</FindBugsFilter>

@@ -56,5 +56,18 @@ public class ResultsService {
             @JsonProperty("winning_option_id") Long winningOptionId,
             Map<Long, Long> counts,
             @JsonProperty("total_ballots") long totalBallots,
-            List<CountResult.Round> rounds) {}
+            List<CountResult.Round> rounds) {
+
+        /**
+         * Takes immutable copies of the counts and rounds, so neither the code that builds a
+         * response nor the code that reads it can change the reported results afterwards.
+         *
+         * <p>Fix for SpotBugs EI_EXPOSE_REP / EI_EXPOSE_REP2. AI-generated with Claude
+         * (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+         */
+        public ResultResponse {
+            counts = Map.copyOf(counts);
+            rounds = List.copyOf(rounds);
+        }
+    }
 }
