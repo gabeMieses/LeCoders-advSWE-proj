@@ -1,12 +1,17 @@
 package com.lecoders.poll;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,11 +35,6 @@ public class PollController {
             String question,
             List<String> options,
             @JsonProperty("counting_method") String countingMethod) {
-    }
-
-    record CastBallotRequest(
-            @JsonProperty("voter_id") String voterId,
-            @JsonProperty("ranked_option_ids") List<Integer> rankedOptionIds) {
     }
 
     private static final Set<String> COUNTING_METHODS =
@@ -94,9 +94,12 @@ public class PollController {
      *
      * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
      *
+     * <p>Strict body validation via {@link CastBallotRequest#parse} AI-generated with Claude
+     * Code (Opus 5.5); reviewed and tested by JB Diei.
+     *
      * @param apiKey API key of the client program
      * @param pollId id of the poll being voted on
-     * @param request the voter's id and ranked list of option ids
+     * @param body raw JSON body with the voter's id and ranked list of option ids
      * @return the new ballot's id
      */
     @PostMapping("/polls/{pollId}/ballots")
@@ -104,16 +107,13 @@ public class PollController {
     public Map<String, Object> castBallot(
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @PathVariable long pollId,
-            @RequestBody CastBallotRequest request) {
+            @RequestBody JsonNode body) {
         apiKeys.requireValid(apiKey);
         Poll poll = polls.findById(pollId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "unknown poll_id " + pollId));
         // TODO: reject ballots once the poll is closed, after polls store a closing time.
-        if (isBlank(request.voterId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "voter_id is required");
-        }
-        validateRanking(request.rankedOptionIds(), poll.options().size());
+        CastBallotRequest request = CastBallotRequest.parse(body, poll.options().size());
         Ballot ballot = ballots.saveIfFirstVote(
                         new Ballot(null, pollId, request.voterId(), request.rankedOptionIds()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -151,23 +151,19 @@ public class PollController {
         return Map.of("poll_id", pollId, "ballots_deleted", ballotsDeleted);
     }
 
-    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
-    private static void validateRanking(List<Integer> rankedOptionIds, int optionCount) {
-        if (rankedOptionIds == null || rankedOptionIds.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "ranked_option_ids must contain at least one option");
-        }
-        Set<Integer> seen = new HashSet<>();
-        for (Integer optionId : rankedOptionIds) {
-            if (optionId == null || optionId < 0 || optionId >= optionCount) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "unknown option id " + optionId);
-            }
-            if (!seen.add(optionId)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "option id " + optionId + " is ranked more than once");
-            }
-        }
+    /**
+     * Turns a missing, empty or unparseable request body into a 400 whose message does not
+     * expose Jackson or Java class names. The error body keeps the usual Spring format.
+     *
+     * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+     *
+     * @param response the response to send the error on
+     * @throws IOException if the error cannot be written
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public void handleUnreadableBody(HttpServletResponse response) throws IOException {
+        response.sendError(HttpStatus.BAD_REQUEST.value(),
+                "request body is missing or is not valid JSON");
     }
 
     private static boolean isBlank(String value) {

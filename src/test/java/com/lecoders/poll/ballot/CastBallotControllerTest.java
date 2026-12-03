@@ -195,6 +195,114 @@ class CastBallotControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // Edge cases found during the first iteration demo.
+    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+
+    @Test
+    void castBallot_camelCaseFieldNames_returns400NamingTheField() throws Exception {
+        castBallot("""
+                {"voterId": "v1", "rankedOptionIds": [0]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason(
+                        "unknown field 'voterId'; expected only voter_id and ranked_option_ids"));
+    }
+
+    @Test
+    void castBallot_paddedVoterId_countsAsSameVoter() throws Exception {
+        castBallot("""
+                {"voter_id": "Alice", "ranked_option_ids": [0]}
+                """)
+                .andExpect(status().isCreated());
+
+        castBallot("""
+                {"voter_id": "  Alice ", "ranked_option_ids": [1]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason(
+                        "voter Alice has already voted on this poll"));
+    }
+
+    @Test
+    void castBallot_voterIdsDifferingOnlyInCase_areDifferentVoters() throws Exception {
+        castBallot("""
+                {"voter_id": "Alice", "ranked_option_ids": [0]}
+                """)
+                .andExpect(status().isCreated());
+
+        castBallot("""
+                {"voter_id": "alice", "ranked_option_ids": [1]}
+                """)
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void castBallot_fractionalOptionId_returns400InsteadOfRoundingDown() throws Exception {
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": [1.9]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("option id 1.9 must be a whole number"));
+    }
+
+    @Test
+    void castBallot_stringOptionId_returns400() throws Exception {
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": ["1"]}
+                """)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void castBallot_numericVoterId_returns400() throws Exception {
+        castBallot("""
+                {"voter_id": 123, "ranked_option_ids": [0]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("voter_id must be a string"));
+    }
+
+    @Test
+    void castBallot_optionIdBeyondIntRange_returns400WithCleanMessage() throws Exception {
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": [99999999999]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("unknown option id 99999999999"));
+    }
+
+    @Test
+    void castBallot_rankingNotAnArray_returns400WithCleanMessage() throws Exception {
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": 0}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason(
+                        "ranked_option_ids must be an array of option ids"));
+    }
+
+    @Test
+    void castBallot_jsonNullBody_returns400() throws Exception {
+        castBallot("null")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void castBallot_emptyBody_returns400WithoutJavaClassNames() throws Exception {
+        castBallot("")
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason(
+                        "request body is missing or is not valid JSON"));
+    }
+
+    @Test
+    void castBallot_malformedJson_returns400WithoutParserDetails() throws Exception {
+        castBallot("{\"voter_id\":")
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason(
+                        "request body is missing or is not valid JSON"));
+    }
+
     @Test
     void castBallot_rejectedBallot_doesNotBlockLaterValidVote() throws Exception {
         castBallot("""
