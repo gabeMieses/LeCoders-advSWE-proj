@@ -26,7 +26,7 @@
         <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
         <jacoco.version>0.8.13</jacoco.version>
         <!-- Minimum branch coverage required by `mvn verify` (iteration 1: 55%, iteration 2: 80%). -->
-        <jacoco.branch.minimum>0.55</jacoco.branch.minimum>
+        <jacoco.branch.minimum>0.80</jacoco.branch.minimum>
         <!-- Static analysis bug finders (iteration 2). -->
         <pmd.plugin.version>3.28.0</pmd.plugin.version>
         <spotbugs.plugin.version>4.9.8.1</spotbugs.plugin.version>
