@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -81,7 +82,7 @@ public final class CountingAlgorithms {
     }
 
     private static CountResult rankedChoice(List<Long> options, List<List<Long>> ballots) {
-        TreeSet<Long> active = new TreeSet<>(options);
+        NavigableSet<Long> active = new TreeSet<>(options);
         List<CountResult.Round> rounds = new ArrayList<>();
         while (true) {
             Map<Long, Long> counts = zeroCounts(active);

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pmd xmlns="http://pmd.sourceforge.net/report/2.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://pmd.sourceforge.net/report/2.0.0 https://pmd.github.io/schema/report_2_0_0.xsd" version="7.17.0" timestamp="2026-12-03T16:04:53.411">
+<suppressedviolation filename="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/PollApplication.java" suppressiontype="@suppresswarnings" msg="All methods are static. Consider adding a private no-args constructor to prevent instantiation." usermsg=""></suppressedviolation>
+</pmd>
