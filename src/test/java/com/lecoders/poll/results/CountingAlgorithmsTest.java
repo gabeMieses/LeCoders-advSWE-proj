@@ -69,14 +69,16 @@ class CountingAlgorithmsTest {
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
+    // Winner column and the 2-2-2 row (now a three-way tie) changed for tie handling;
+    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
     @ParameterizedTest
-    @CsvSource({"2, 2, 2, 3, 2", "3, 2, 1, 2, 2", "4, 1, 1, 1, -1"})
+    @CsvSource({"2, 2, 2, 1, -1, -1", "3, 2, 1, 2, 2, 0", "4, 1, 1, 1, -1, 0"})
     void rankedChoiceChecksBelowAtAndAboveHalf(int first, int second, int third,
-            int rounds, long eliminated) {
+            int rounds, long eliminated, long winner) {
         CountResult result = CountingAlgorithms.count(ResultsTestFixtures.OPTIONS,
                 ResultsTestFixtures.firstChoices(first, second, third),
                 CountingMethod.RANKED_CHOICE);
-        assertThat(result.winningOptionId()).isEqualTo(0L);
+        assertThat(result.winningOptionId()).isEqualTo(winner < 0 ? null : winner);
         assertThat(result.totalBallots()).isEqualTo(6);
         assertThat(result.rounds()).hasSize(rounds);
         CountResult.Round initial = result.rounds().get(0);
@@ -92,17 +94,20 @@ class CountingAlgorithmsTest {
         }
     }
 
+    // Rewritten for tie handling: a level last place with no earlier difference still falls
+    // back to the highest id.
+    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
     @Test
-    void rankedChoiceEliminatesHighestIdAmongTiedLastPlaceCandidates() {
-        CountResult result = CountingAlgorithms.count(List.of(2L, 0L, 1L),
-                List.of(List.of(0L), List.of(0L), List.of(1L, 0L), List.of(2L, 1L)),
+    void rankedChoiceEliminatesHighestIdWhenLastPlaceWasLevelInEveryRound() {
+        CountResult result = CountingAlgorithms.count(List.of(3L, 2L, 1L, 0L),
+                List.of(List.of(0L), List.of(0L), List.of(1L), List.of(2L), List.of(3L)),
                 CountingMethod.RANKED_CHOICE);
-        assertThat(result.rounds()).hasSize(3);
-        assertThat(result.rounds().get(0).eliminatedOptionId()).isEqualTo(2L);
-        assertThat(result.rounds().get(1).eliminatedOptionId()).isEqualTo(1L);
-        assertThat(result.counts()).isEqualTo(Map.of(0L, 3L));
-        assertThat(result.rounds().get(2).exhaustedBallots()).isEqualTo(1);
+        assertThat(result.rounds()).extracting(CountResult.Round::eliminatedOptionId)
+                .containsExactly(3L, 2L, null);
+        assertThat(result.counts()).isEqualTo(Map.of(0L, 2L, 1L, 1L));
+        assertThat(result.rounds().get(2).exhaustedBallots()).isEqualTo(2);
         assertThat(result.winningOptionId()).isEqualTo(0L);
+        assertThat(result.tiedOptionIds()).isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -146,14 +151,19 @@ class CountingAlgorithmsTest {
         assertThat(result.rounds()).isEmpty();
     }
 
+    // Rewritten for tie handling: a tie has no winner and lists the tied ids in ascending
+    // order, whatever the option order.
+    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
     @ParameterizedTest
     @EnumSource(CountingMethod.class)
-    void tiesUseNumericIdsRegardlessOfOptionOrder(CountingMethod method) {
+    void tieHasNoWinnerAndListsTiedIdsRegardlessOfOptionOrder(CountingMethod method) {
         CountResult result = CountingAlgorithms.count(List.of(10L, 2L),
                 List.of(List.of(10L, 2L), List.of(2L, 10L)), method);
-        assertThat(result.winningOptionId()).isEqualTo(2L);
+        assertThat(result.winningOptionId()).isNull();
+        assertThat(result.tiedOptionIds()).containsExactly(2L, 10L);
         if (method == CountingMethod.RANKED_CHOICE) {
-            assertThat(result.rounds().get(0).eliminatedOptionId()).isEqualTo(10L);
+            assertThat(result.rounds()).hasSize(1);
+            assertThat(result.rounds().get(0).eliminatedOptionId()).isNull();
         }
     }
 
@@ -164,7 +174,10 @@ class CountingAlgorithmsTest {
                 CountingMethod.BORDA);
         assertThat(result.counts()).containsEntry(1L, 2L).containsEntry(2L, 3L)
                 .containsEntry(3L, 3L);
-        assertThat(result.winningOptionId()).isEqualTo(2L);
+        // Options 2 and 3 tie on 3 points.
+        // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+        assertThat(result.winningOptionId()).isNull();
+        assertThat(result.tiedOptionIds()).containsExactly(2L, 3L);
     }
 
     @Test
@@ -187,17 +200,22 @@ class CountingAlgorithmsTest {
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
+    // Ballots changed for tie handling (the old 2-2 second round is now a tie): 3 of 6 is no
+    // majority, but once the exhausted ballot leaves the denominator 3 of 5 is.
+    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
     @Test
     void exhaustedVotesLeaveMajorityDenominatorAndTotalStaysFixed() {
         CountResult result = CountingAlgorithms.count(OPTIONS,
-                List.of(List.of(1L), List.of(1L), List.of(2L), List.of(2L), List.of(3L)),
+                List.of(List.of(1L), List.of(1L), List.of(1L), List.of(2L), List.of(2L),
+                        List.of(3L)),
                 CountingMethod.RANKED_CHOICE);
         assertThat(result.winningOptionId()).isEqualTo(1L);
-        assertThat(result.rounds()).hasSize(3);
+        assertThat(result.rounds()).hasSize(2);
+        assertThat(result.rounds().get(0).activeBallots()).isEqualTo(6);
+        assertThat(result.rounds().get(0).eliminatedOptionId()).isEqualTo(3L);
         assertThat(result.rounds().get(1).exhaustedBallots()).isEqualTo(1);
-        assertThat(result.rounds().get(1).activeBallots()).isEqualTo(4);
-        assertThat(result.rounds().get(2).exhaustedBallots()).isEqualTo(3);
-        assertThat(result.totalBallots()).isEqualTo(5);
+        assertThat(result.rounds().get(1).activeBallots()).isEqualTo(5);
+        assertThat(result.totalBallots()).isEqualTo(6);
     }
 
     @Test
