@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.lecoders.poll.ApiKeyValidator;
 import com.lecoders.poll.BallotRepository;
+import com.lecoders.poll.ClientRepository;
 import com.lecoders.poll.PollController;
 import com.lecoders.poll.PollRepository;
 import com.lecoders.poll.support.MockApiKeys;
@@ -20,7 +21,8 @@ import org.springframework.test.web.servlet.ResultActions;
 // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @WebMvcTest(PollController.class)
 // AI-assisted integration: import the shared key validator used by all endpoints.
-@Import({PollRepository.class, BallotRepository.class, ApiKeyValidator.class})
+@Import({PollRepository.class, BallotRepository.class, ApiKeyValidator.class,
+        ClientRepository.class})
 class CreatePollControllerTest {
 
     private static final String VALID_POLL = """

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CastBallotRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll</a> &gt; <span class="el_source">CastBallotRequest.java</span></div><h1>CastBallotRequest.java</h1><pre class="source lang-java linenums">package com.lecoders.poll;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * A validated cast-ballot request body.
+ *
+ * &lt;p&gt;The body is read as raw JSON and checked field by field, instead of being bound by
+ * Jackson, so that wrongly named fields (for example {@code voterId}), wrong types (a number
+ * where a string is expected, a string or a fraction where an option id is expected) and
+ * out-of-range numbers are all rejected with a clear 400 rather than silently coerced.
+ *
+ * &lt;p&gt;AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+ *
+ * @param voterId the voter id with leading and trailing whitespace removed
+ * @param rankedOptionIds option ids ordered from most to least preferred
+ */
+public record CastBallotRequest(String voterId, List&lt;Integer&gt; rankedOptionIds) {
+
+    /** JSON field holding the voter id. */
+    public static final String VOTER_ID = &quot;voter_id&quot;;
+
+    /** JSON field holding the ranked option ids. */
+    public static final String RANKED_OPTION_IDS = &quot;ranked_option_ids&quot;;
+
+    /** Longest voter id accepted, counted after trimming. */
+    public static final int MAX_VOTER_ID_LENGTH = 100;
+
+<span class="fc" id="L36">    private static final Set&lt;String&gt; FIELDS = Set.of(VOTER_ID, RANKED_OPTION_IDS);</span>
+
+    /**
+     * Stores an unmodifiable copy of the ranking, so neither the caller's list nor the one
+     * returned by {@link #rankedOptionIds()} can change this request (SpotBugs
+     * EI_EXPOSE_REP and EI_EXPOSE_REP2).
+     *
+     * &lt;p&gt;AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+     */
+<span class="fc" id="L45">    public CastBallotRequest {</span>
+<span class="fc" id="L46">        rankedOptionIds = List.copyOf(rankedOptionIds);</span>
+<span class="fc" id="L47">    }</span>
+
+    /**
+     * Validates a cast-ballot body against a poll with the given number of options.
+     *
+     * @param body the parsed request body; may be null or any JSON value
+     * @param optionCount number of options on the poll being voted on
+     * @return the validated request
+     * @throws ResponseStatusException with status 400 if the body is invalid
+     */
+    public static CastBallotRequest parse(JsonNode body, int optionCount) {
+<span class="fc bfc" id="L58" title="All 4 branches covered.">        if (body == null || !body.isObject()) {</span>
+<span class="fc" id="L59">            throw badRequest(&quot;request body must be a JSON object with &quot; + VOTER_ID</span>
+                    + &quot; and &quot; + RANKED_OPTION_IDS);
+        }
+<span class="fc" id="L62">        Iterator&lt;String&gt; names = body.fieldNames();</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        while (names.hasNext()) {</span>
+<span class="fc" id="L64">            String name = names.next();</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">            if (!FIELDS.contains(name)) {</span>
+<span class="fc" id="L66">                throw badRequest(&quot;unknown field '&quot; + name + &quot;'; expected only &quot; + VOTER_ID</span>
+                        + &quot; and &quot; + RANKED_OPTION_IDS);
+            }
+<span class="fc" id="L69">        }</span>
+<span class="fc" id="L70">        return new CastBallotRequest(parseVoterId(body.get(VOTER_ID)),</span>
+<span class="fc" id="L71">                parseRanking(body.get(RANKED_OPTION_IDS), optionCount));</span>
+    }
+
+    private static String parseVoterId(JsonNode node) {
+<span class="fc bfc" id="L75" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L76">            throw badRequest(VOTER_ID + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (!node.isTextual()) {</span>
+<span class="fc" id="L79">            throw badRequest(VOTER_ID + &quot; must be a string&quot;);</span>
+        }
+<span class="fc" id="L81">        String voterId = node.asText().strip();</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (voterId.isEmpty()) {</span>
+<span class="fc" id="L83">            throw badRequest(VOTER_ID + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (voterId.length() &gt; MAX_VOTER_ID_LENGTH) {</span>
+<span class="fc" id="L86">            throw badRequest(VOTER_ID + &quot; must be at most &quot; + MAX_VOTER_ID_LENGTH</span>
+                    + &quot; characters&quot;);
+        }
+<span class="fc" id="L89">        return voterId;</span>
+    }
+
+    private static List&lt;Integer&gt; parseRanking(JsonNode node, int optionCount) {
+<span class="fc bfc" id="L93" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L94">            throw badRequest(RANKED_OPTION_IDS + &quot; must contain at least one option&quot;);</span>
+        }
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        if (!node.isArray()) {</span>
+<span class="fc" id="L97">            throw badRequest(RANKED_OPTION_IDS + &quot; must be an array of option ids&quot;);</span>
+        }
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (node.isEmpty()) {</span>
+<span class="fc" id="L100">            throw badRequest(RANKED_OPTION_IDS + &quot; must contain at least one option&quot;);</span>
+        }
+<span class="fc" id="L102">        List&lt;Integer&gt; ranking = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L103">        Set&lt;Integer&gt; seen = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        for (JsonNode entry : node) {</span>
+<span class="fc" id="L105">            int optionId = parseOptionId(entry, optionCount);</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">            if (!seen.add(optionId)) {</span>
+<span class="fc" id="L107">                throw badRequest(&quot;option id &quot; + optionId + &quot; is ranked more than once&quot;);</span>
+            }
+<span class="fc" id="L109">            ranking.add(optionId);</span>
+<span class="fc" id="L110">        }</span>
+<span class="fc" id="L111">        return ranking;</span>
+    }
+
+    private static int parseOptionId(JsonNode entry, int optionCount) {
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        if (entry.isIntegralNumber()) {</span>
+            // Whole numbers too large for an int cannot name an option either.
+<span class="fc bfc" id="L117" title="All 4 branches covered.">            if (!entry.canConvertToInt() || entry.intValue() &lt; 0</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">                    || entry.intValue() &gt;= optionCount) {</span>
+<span class="fc" id="L119">                throw badRequest(&quot;unknown option id &quot; + entry);</span>
+            }
+<span class="fc" id="L121">            return entry.intValue();</span>
+        }
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        if (entry.isNull()) {</span>
+<span class="fc" id="L124">            throw badRequest(&quot;unknown option id null&quot;);</span>
+        }
+<span class="fc" id="L126">        throw badRequest(&quot;option id &quot; + entry + &quot; must be a whole number&quot;);</span>
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+<span class="fc" id="L130">        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

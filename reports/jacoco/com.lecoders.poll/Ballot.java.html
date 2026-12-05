@@ -11,15 +11,33 @@ import java.util.List;
  * @param pollId id of the poll the ballot was cast on
  * @param voterId client-supplied id of the voter
  * @param rankedOptionIds option ids ordered from most to least preferred
+ * @param apiKey API key of the client instance that submitted the ballot, or null if unknown
+ *     (client attribution AI-generated with Claude (Anthropic); reviewed by Aliasgar
+ *     Sakarwala (as8199))
  */
-public record Ballot(Long id, long pollId, String voterId, List&lt;Integer&gt; rankedOptionIds) {
+public record Ballot(
+        Long id, long pollId, String voterId, List&lt;Integer&gt; rankedOptionIds, String apiKey) {
     /**
      * Freezes the submitted ranking for consistent result snapshots.
      *
      * &lt;p&gt;AI-generated with OpenAI Codex; integration tested by Haoran (@lek1ma).
      */
-<span class="fc" id="L21">    public Ballot {</span>
-<span class="fc" id="L22">        rankedOptionIds = List.copyOf(rankedOptionIds);</span>
-<span class="fc" id="L23">    }</span>
+<span class="fc" id="L25">    public Ballot {</span>
+<span class="fc" id="L26">        rankedOptionIds = List.copyOf(rankedOptionIds);</span>
+<span class="fc" id="L27">    }</span>
+
+    /**
+     * Creates a ballot without recording which client submitted it.
+     *
+     * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+     *
+     * @param id unique ballot id, or null before the ballot is saved
+     * @param pollId id of the poll the ballot was cast on
+     * @param voterId client-supplied id of the voter
+     * @param rankedOptionIds option ids ordered from most to least preferred
+     */
+    public Ballot(Long id, long pollId, String voterId, List&lt;Integer&gt; rankedOptionIds) {
+<span class="fc" id="L40">        this(id, pollId, voterId, rankedOptionIds, null);</span>
+<span class="fc" id="L41">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

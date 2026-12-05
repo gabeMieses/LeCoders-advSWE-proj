@@ -25,6 +25,9 @@ public class BallotRepository {
      * <p>Synchronization change AI-generated with OpenAI Codex;
      * integration tested by Haoran (@lek1ma). Original save logic is a team contribution.
      *
+     * <p>Keeping the submitting client's key AI-generated with Claude (Anthropic); reviewed by
+     * Aliasgar Sakarwala (as8199).
+     *
      * @param ballot the ballot to save; its id is ignored
      * @return the saved ballot with its id set, or empty if the voter already voted
      */
@@ -33,7 +36,7 @@ public class BallotRepository {
             return Optional.empty();
         }
         Ballot saved = new Ballot(nextId.getAndIncrement(), ballot.pollId(), ballot.voterId(),
-                ballot.rankedOptionIds());
+                ballot.rankedOptionIds(), ballot.apiKey());
         ballots.put(saved.id(), saved);
         return Optional.of(saved);
     }

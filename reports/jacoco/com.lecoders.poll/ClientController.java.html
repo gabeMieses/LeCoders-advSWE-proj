@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ClientController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll</a> &gt; <span class="el_source">ClientController.java</span></div><h1>ClientController.java</h1><pre class="source lang-java linenums">package com.lecoders.poll;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Registration endpoint that gives every client program instance its own API key.
+ *
+ * &lt;p&gt;This is how the service tells apart several instances of the same client running at
+ * once, on the same or different machines: each instance registers on startup, keeps the
+ * key it receives, and sends it in the {@code X-API-Key} header on every later request.
+ * Polls record the key that created them (only that key may delete the poll) and ballots
+ * record the key that submitted them.
+ *
+ * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+ */
+@RestController
+public class ClientController {
+
+    private final ClientRepository clients;
+
+    /**
+     * Creates the controller.
+     *
+     * @param clients repository that stores registered clients and their keys
+     */
+<span class="fc" id="L36">    public ClientController(ClientRepository clients) {</span>
+<span class="fc" id="L37">        this.clients = clients;</span>
+<span class="fc" id="L38">    }</span>
+
+    /**
+     * Registers a client instance. No API key is needed: this is how a client gets one.
+     *
+     * @param body JSON object with the client's {@code client_name}
+     * @return the new client's id, its trimmed name and its API key
+     */
+    @PostMapping(&quot;/clients&quot;)
+    @ResponseStatus(HttpStatus.CREATED)
+    public RegisteredClient register(@RequestBody JsonNode body) {
+<span class="fc" id="L49">        RegisterClientRequest request = RegisterClientRequest.parse(body);</span>
+<span class="fc" id="L50">        Client client = clients.register(request.clientName());</span>
+<span class="fc" id="L51">        return new RegisteredClient(client.id(), client.name(), client.apiKey());</span>
+    }
+
+    /**
+     * Turns a missing or unparseable JSON body into a 400 response with a clear message,
+     * matching the poll endpoints.
+     *
+     * @param response the HTTP response to write the error to
+     * @throws IOException if the error response cannot be written
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public void handleUnreadableBody(HttpServletResponse response) throws IOException {
+<span class="fc" id="L63">        response.sendError(HttpStatus.BAD_REQUEST.value(),</span>
+                &quot;request body is missing or is not valid JSON&quot;);
+<span class="fc" id="L65">    }</span>
+
+    /**
+     * The {@code POST /clients} response body.
+     *
+     * @param clientId the new client's id
+     * @param clientName the client's name, trimmed
+     * @param apiKey the client's API key; send it as {@code X-API-Key} on every request
+     */
+<span class="fc" id="L74">    public record RegisteredClient(</span>
+            @JsonProperty(&quot;client_id&quot;) long clientId,
+            @JsonProperty(&quot;client_name&quot;) String clientName,
+            @JsonProperty(&quot;api_key&quot;) String apiKey) {
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

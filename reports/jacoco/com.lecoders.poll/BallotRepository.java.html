@@ -25,17 +25,20 @@ import org.springframework.stereotype.Repository;
      * &lt;p&gt;Synchronization change AI-generated with OpenAI Codex;
      * integration tested by Haoran (@lek1ma). Original save logic is a team contribution.
      *
+     * &lt;p&gt;Keeping the submitting client's key AI-generated with Claude (Anthropic); reviewed by
+     * Aliasgar Sakarwala (as8199).
+     *
      * @param ballot the ballot to save; its id is ignored
      * @return the saved ballot with its id set, or empty if the voter already voted
      */
     public synchronized Optional&lt;Ballot&gt; saveIfFirstVote(Ballot ballot) {
-<span class="fc bfc" id="L32" title="All 2 branches covered.">        if (!voted.add(voteKey(ballot.pollId(), ballot.voterId()))) {</span>
-<span class="fc" id="L33">            return Optional.empty();</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        if (!voted.add(voteKey(ballot.pollId(), ballot.voterId()))) {</span>
+<span class="fc" id="L36">            return Optional.empty();</span>
         }
-<span class="fc" id="L35">        Ballot saved = new Ballot(nextId.getAndIncrement(), ballot.pollId(), ballot.voterId(),</span>
-<span class="fc" id="L36">                ballot.rankedOptionIds());</span>
-<span class="fc" id="L37">        ballots.put(saved.id(), saved);</span>
-<span class="fc" id="L38">        return Optional.of(saved);</span>
+<span class="fc" id="L38">        Ballot saved = new Ballot(nextId.getAndIncrement(), ballot.pollId(), ballot.voterId(),</span>
+<span class="fc" id="L39">                ballot.rankedOptionIds(), ballot.apiKey());</span>
+<span class="fc" id="L40">        ballots.put(saved.id(), saved);</span>
+<span class="fc" id="L41">        return Optional.of(saved);</span>
     }
 
     /**
@@ -50,14 +53,14 @@ import org.springframework.stereotype.Repository;
      * @return the number of ballots removed
      */
     public synchronized int deleteByPollId(long pollId) {
-<span class="fc" id="L53">        int removed = 0;</span>
-<span class="fc bfc" id="L54" title="All 2 branches covered.">        for (Ballot ballot : ballots.values()) {</span>
-<span class="pc bpc" id="L55" title="1 of 4 branches missed.">            if (ballot.pollId() == pollId &amp;&amp; ballots.remove(ballot.id(), ballot)) {</span>
-<span class="fc" id="L56">                voted.remove(voteKey(pollId, ballot.voterId()));</span>
-<span class="fc" id="L57">                removed++;</span>
+<span class="fc" id="L56">        int removed = 0;</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        for (Ballot ballot : ballots.values()) {</span>
+<span class="pc bpc" id="L58" title="1 of 4 branches missed.">            if (ballot.pollId() == pollId &amp;&amp; ballots.remove(ballot.id(), ballot)) {</span>
+<span class="fc" id="L59">                voted.remove(voteKey(pollId, ballot.voterId()));</span>
+<span class="fc" id="L60">                removed++;</span>
             }
-<span class="fc" id="L59">        }</span>
-<span class="fc" id="L60">        return removed;</span>
+<span class="fc" id="L62">        }</span>
+<span class="fc" id="L63">        return removed;</span>
     }
 
     /**
@@ -66,13 +69,13 @@ import org.springframework.stereotype.Repository;
      * &lt;p&gt;AI-generated with OpenAI Codex; integration tested by Haoran (@lek1ma).
      */
     public synchronized List&lt;Ballot&gt; findByPollId(long pollId) {
-<span class="fc bfc" id="L69" title="All 2 branches covered.">        return ballots.values().stream().filter(ballot -&gt; ballot.pollId() == pollId)</span>
-<span class="fc" id="L70">                .sorted(Comparator.comparing(Ballot::id)).toList();</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        return ballots.values().stream().filter(ballot -&gt; ballot.pollId() == pollId)</span>
+<span class="fc" id="L73">                .sorted(Comparator.comparing(Ballot::id)).toList();</span>
     }
 
     // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Jason Dixon.
     private static String voteKey(long pollId, String voterId) {
-<span class="fc" id="L75">        return pollId + &quot;:&quot; + voterId;</span>
+<span class="fc" id="L78">        return pollId + &quot;:&quot; + voterId;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

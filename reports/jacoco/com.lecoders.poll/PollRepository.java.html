@@ -19,17 +19,19 @@ import org.springframework.stereotype.Repository;
      * Saves a poll, assigning a new id if it does not have one yet.
      *
      * &lt;p&gt;AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+     * Keeping the closing time when an id is assigned AI-generated with Claude Code (Opus 5.5);
+     * reviewed and tested by Gabriel Mieses.
      *
      * @param poll the poll to save
      * @return the saved poll with its id set
      */
     public Poll save(Poll poll) {
-<span class="fc bfc" id="L27" title="All 2 branches covered.">        Poll saved = poll.id() == null</span>
-<span class="fc" id="L28">                ? new Poll(nextId.getAndIncrement(), poll.question(), poll.options(),</span>
-<span class="fc" id="L29">                        poll.apiKey(), poll.countingMethod())</span>
-<span class="fc" id="L30">                : poll;</span>
-<span class="fc" id="L31">        polls.put(saved.id(), saved);</span>
-<span class="fc" id="L32">        return saved;</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        Poll saved = poll.id() == null</span>
+<span class="fc" id="L30">                ? new Poll(nextId.getAndIncrement(), poll.question(), poll.options(),</span>
+<span class="fc" id="L31">                        poll.apiKey(), poll.countingMethod(), poll.closingTime())</span>
+<span class="fc" id="L32">                : poll;</span>
+<span class="fc" id="L33">        polls.put(saved.id(), saved);</span>
+<span class="fc" id="L34">        return saved;</span>
     }
 
     /**
@@ -39,7 +41,7 @@ import org.springframework.stereotype.Repository;
      * @return the poll, or empty if no poll has that id
      */
     public Optional&lt;Poll&gt; findById(long id) {
-<span class="fc" id="L42">        return Optional.ofNullable(polls.get(id));</span>
+<span class="fc" id="L44">        return Optional.ofNullable(polls.get(id));</span>
     }
 
     /**
@@ -51,7 +53,7 @@ import org.springframework.stereotype.Repository;
      * @return true if a poll with that id existed and was removed
      */
     public boolean deleteById(long id) {
-<span class="fc bfc" id="L54" title="All 2 branches covered.">        return polls.remove(id) != null;</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        return polls.remove(id) != null;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
