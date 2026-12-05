@@ -19,6 +19,8 @@ public class PollRepository {
      * Saves a poll, assigning a new id if it does not have one yet.
      *
      * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+     * Keeping the closing time when an id is assigned AI-generated with Claude Code (Opus 5.5);
+     * reviewed and tested by Gabriel Mieses.
      *
      * @param poll the poll to save
      * @return the saved poll with its id set
@@ -26,7 +28,7 @@ public class PollRepository {
     public Poll save(Poll poll) {
         Poll saved = poll.id() == null
                 ? new Poll(nextId.getAndIncrement(), poll.question(), poll.options(),
-                        poll.apiKey(), poll.countingMethod())
+                        poll.apiKey(), poll.countingMethod(), poll.closingTime())
                 : poll;
         polls.put(saved.id(), saved);
         return saved;

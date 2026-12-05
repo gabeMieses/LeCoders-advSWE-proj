@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7c1f0e2a-9b4d-4a1e-8f3c-2d5e6a7b8c90",
     "name": "LeCoders poll-service",
-    "description": "AI-generated (Cursor Agent, Claude Opus 5); reviewed by Aliasgar Sakarwala.\n\nAPI tests for the LeCoders poll-service. One folder per endpoint, each covering the success path and every misuse case documented in docs/API.md.\n\nRun top to bottom against a freshly started server (`mvn spring-boot:run`): the create-poll folder stores every poll_id it needs in collection variables, and later folders depend on those values and on the ballots cast earlier, so requests must not be reordered or run individually.\n\nUse the postman/local.postman_environment.json environment, or set baseUrl, apiKey and otherApiKey yourself. apiKey and otherApiKey must both appear in the poll.api-keys list in src/main/resources/application.properties.",
+    "description": "AI-generated (Cursor Agent, Claude Opus 5); reviewed by Aliasgar Sakarwala.\n\nAPI tests for the LeCoders poll-service. One folder per endpoint, each covering the success path and every misuse case documented in docs/API.md. Folder 5 covers poll closing times (folder 5: AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).\n\nRun top to bottom against a freshly started server (`mvn spring-boot:run`): the create-poll folder stores every poll_id it needs in collection variables, and later folders depend on those values and on the ballots cast earlier, so requests must not be reordered or run individually.\n\nUse the postman/local.postman_environment.json environment, or set baseUrl, apiKey and otherApiKey yourself. apiKey and otherApiKey must both appear in the poll.api-keys list in src/main/resources/application.properties.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -40,6 +40,21 @@
       "key": "unknownPollId",
       "value": "999999",
       "description": "A poll id that is never created"
+    },
+    {
+      "key": "closingPollId",
+      "value": "",
+      "description": "Poll created by folder 5 that closes 3 seconds after it is created"
+    },
+    {
+      "key": "closingMs",
+      "value": "",
+      "description": "Folder 5's closing time, in milliseconds since the epoch"
+    },
+    {
+      "key": "closingAt",
+      "value": "",
+      "description": "Folder 5's closing time, as an ISO-8601 string"
     }
   ],
   "item": [
@@ -571,40 +586,6 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{baseUrl}}/polls"
-          }
-        },
-        {
-          "name": "201 unknown closing_time field is ignored",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
-                  "",
-                  "pm.test(\"the poll is created and the unknown field is dropped\", () => {",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body.poll_id).to.be.a(\"number\");",
-                  "    pm.expect(body).to.not.have.property(\"closing_time\");",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "X-API-Key", "value": "{{apiKey}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"question\":\"Closes soon?\",\"options\":[\"A\",\"B\"],\"counting_method\":\"borda\",\"closing_time\":\"2026-12-01T00:00:00Z\"}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": "{{baseUrl}}/polls",
-            "description": "Closing times are not implemented, so the field is silently ignored rather than rejected."
           }
         },
         {
@@ -2143,6 +2124,464 @@
             "method": "GET",
             "header": [{ "key": "X-API-Key", "value": "{{apiKey}}" }],
             "url": "{{baseUrl}}/polls/{{mainPollId}}/results?counting_method=plurality"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Closing times (closing_time on POST /polls)",
+      "description": "AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.\n\nCreates a poll that closes 3 seconds later, votes before and after the closing time, and checks results switch to closed. Then exercises each valid and invalid closing_time partition. Uses its own polls, so it does not depend on the earlier folders.",
+      "item": [
+        {
+          "name": "201 create poll closing in 3 seconds -> closingPollId",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The service refuses a closing time that is not in the future, so compute it now.",
+                  "const closingMs = Date.now() + 3000;",
+                  "pm.collectionVariables.set(\"closingMs\", closingMs);",
+                  "pm.collectionVariables.set(\"closingAt\", new Date(closingMs).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"closing_time is echoed as the same instant, in UTC\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.closing_time).to.match(/Z$/);",
+                  "    pm.expect(new Date(body.closing_time).getTime())",
+                  "        .to.eql(Number(pm.collectionVariables.get(\"closingMs\")));",
+                  "    pm.collectionVariables.set(\"closingPollId\", body.poll_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Which map next round?\",\"options\":[\"Dust\",\"Inferno\",\"Nuke\"],\"counting_method\":\"ranked_choice\",\"closing_time\":\"{{closingAt}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Equivalence partition: a valid closing_time in the future. Assumes the client and service clocks agree to within a second, which holds when both run on one machine (local runs and CI)."
+          }
+        },
+        {
+          "name": "201 ballot while the poll is still open",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{closingPollId}}/ballots",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\":\"early\",\"ranked_option_ids\":[1,0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: before the closing time."
+          }
+        },
+        {
+          "name": "200 results before closing: closed is false",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"the poll reports its closing time and is still open\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.closed).to.eql(false);",
+                  "    pm.expect(new Date(body.closing_time).getTime())",
+                  "        .to.eql(Number(pm.collectionVariables.get(\"closingMs\")));",
+                  "    pm.expect(body.total_ballots).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{closingPollId}}/results?counting_method=ranked_choice"
+          }
+        },
+        {
+          "name": "400 ballot after the poll has closed",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Wait until just past the closing time before sending the ballot.",
+                  "const wait = Number(pm.collectionVariables.get(\"closingMs\")) - Date.now() + 1000;",
+                  "setTimeout(() => {}, Math.max(wait, 0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"the message says the poll has closed\", () => {",
+                  "    pm.expect(pm.response.json().message).to.include(\"closed at\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{closingPollId}}/ballots",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\":\"late\",\"ranked_option_ids\":[2]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: after the closing time. The pre-request script waits until the poll has closed."
+          }
+        },
+        {
+          "name": "200 results after closing: closed is true and the late ballot was not counted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"the result is final and only the early ballot counts\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.closed).to.eql(true);",
+                  "    pm.expect(body.total_ballots).to.eql(1);",
+                  "    pm.expect(body.winning_option_id).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{closingPollId}}/results?counting_method=ranked_choice"
+          }
+        },
+        {
+          "name": "200 owner can still delete a closed poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"the early ballot is deleted with it\", () => {",
+                  "    pm.expect(pm.response.json().ballots_deleted).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{closingPollId}}"
+          }
+        },
+        {
+          "name": "201 closing_time with an offset is stored in UTC",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"closing_time is converted to UTC\", () => {",
+                  "    pm.expect(pm.response.json().closing_time).to.eql(\"2030-06-01T18:00:00Z\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Which map next round?\",\"options\":[\"Dust\",\"Inferno\",\"Nuke\"],\"counting_method\":\"ranked_choice\",\"closing_time\":\"2030-06-01T20:00:00+02:00\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: a valid future timestamp in a non-UTC offset."
+          }
+        },
+        {
+          "name": "201 no closing_time: the poll never closes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"closing_time is null\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property(\"closing_time\");",
+                  "    pm.expect(body.closing_time).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Q?\",\"options\":[\"A\",\"B\"],\"counting_method\":\"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: closing_time absent."
+          }
+        },
+        {
+          "name": "400 closing_time in the past",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"the message says it must be in the future\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"closing_time must be in the future\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Which map next round?\",\"options\":[\"Dust\",\"Inferno\",\"Nuke\"],\"counting_method\":\"ranked_choice\",\"closing_time\":\"2020-01-01T00:00:00Z\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: a timestamp that is not in the future."
+          }
+        },
+        {
+          "name": "400 closing_time without a time zone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"the message asks for an ISO-8601 timestamp with a time zone\", () => {",
+                  "    pm.expect(pm.response.json().message).to.include(\"ISO-8601\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Which map next round?\",\"options\":[\"Dust\",\"Inferno\",\"Nuke\"],\"counting_method\":\"ranked_choice\",\"closing_time\":\"2030-06-01T18:00:00\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: a date-time with no Z or offset, which would be ambiguous."
+          }
+        },
+        {
+          "name": "400 closing_time that is not a timestamp",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"the message asks for an ISO-8601 timestamp\", () => {",
+                  "    pm.expect(pm.response.json().message).to.include(\"ISO-8601\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Which map next round?\",\"options\":[\"Dust\",\"Inferno\",\"Nuke\"],\"counting_method\":\"ranked_choice\",\"closing_time\":\"tomorrow\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Partition: not a date-time at all."
           }
         }
       ]

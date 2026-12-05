@@ -1,5 +1,10 @@
 # API documentation — LeCoders poll-service
 
+<!-- Closing-time documentation (closing_time on create, closed polls on cast, closing_time and
+     closed in results, call-order rule 7, misuse examples 13 and 14, and the closing_time and
+     closed fields in every example response) AI-generated with Claude Code (Opus 5.5);
+     reviewed and tested by Gabriel Mieses. -->
+
 Complete reference for the poll service's HTTP API: authentication, the error body, every
 endpoint, the order calls must be made in, and worked examples of correct use and misuse.
 
@@ -41,7 +46,8 @@ see [Development](../README.md#development) in the README; the base URL is then
   - [10. A non-numeric poll id — `400`](#10-a-non-numeric-poll-id--400)
   - [11. A body with no `Content-Type` — `415`](#11-a-body-with-no-content-type--415)
   - [12. The wrong HTTP method — `405`](#12-the-wrong-http-method--405)
-  - [Not covered: voting on a closed poll](#not-covered-voting-on-a-closed-poll)
+  - [13. Voting after the poll has closed — `400`](#13-voting-after-the-poll-has-closed--400)
+  - [14. A closing time in the past, or without a time zone — `400`](#14-a-closing-time-in-the-past-or-without-a-time-zone--400)
 
 ---
 
@@ -187,8 +193,13 @@ for every later call.
 | `question` | string | yes | Must not be missing, `null`, empty or only whitespace |
 | `options` | array of string | yes | At least 2 entries; every entry non-blank; no duplicates (exact string match) |
 | `counting_method` | string | yes | Exactly one of `plurality`, `ranked_choice`, `borda` (case-sensitive) |
+| `closing_time` | string | no | When the poll stops accepting ballots. An ISO-8601 timestamp **with a time zone or offset**, such as `2026-12-10T18:00:00Z` or `2026-12-10T20:00:00+02:00`; fractional seconds are allowed. Must be **strictly in the future** when the poll is created. Leave it out, or send `null`, for a poll that never closes |
 
 Unknown fields are ignored.
+
+A poll is **closed from its closing time onwards**: a ballot that arrives exactly at the
+closing time is already refused. The service compares against its own clock (UTC), not the
+client's.
 
 **Example request**
 
@@ -202,16 +213,30 @@ curl -s -X POST http://localhost:8080/polls \
 **Example success response** — `201 Created`
 
 ```json
-{"option_ids":[0,1,2],"poll_id":2}
+{"poll_id":2,"option_ids":[0,1,2],"closing_time":null}
 ```
 
 `option_ids` are the zero-based positions of `options`, so `0` is `Tacos`, `1` is `Pizza`
 and `2` is `Sushi`. These are the only option identifiers the rest of the API accepts.
 
+`closing_time` echoes the poll's closing time, converted to UTC, or is `null` when the poll
+never closes. With a closing time:
+
+```bash
+curl -s -X POST http://localhost:8080/polls \
+  -H 'X-API-Key: demo-key-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Q?","options":["A","B"],"counting_method":"borda","closing_time":"2030-06-01T20:00:00+02:00"}'
+```
+
+```json
+{"poll_id":3,"option_ids":[0,1],"closing_time":"2030-06-01T18:00:00Z"}
+```
+
 **Side effects**
 
 - Stores one poll holding the question, the option labels, the calling API key as owner,
-  and the requested counting method. Nothing else is written.
+  the requested counting method and the closing time, if any. Nothing else is written.
 - The poll id comes from a counter that starts at `1` per service start and is never reused.
 
 **Status codes**
@@ -219,7 +244,7 @@ and `2` is `Sushi`. These are the only option identifiers the rest of the API ac
 | Code | When |
 |---|---|
 | 201 | Poll created |
-| 400 | `question` missing or blank; `options` missing, fewer than 2 entries, containing a blank or `null` entry, or containing duplicates; `counting_method` missing, blank or not one of the three supported values; or the body is not parseable JSON |
+| 400 | `question` missing or blank; `options` missing, fewer than 2 entries, containing a blank or `null` entry, or containing duplicates; `counting_method` missing, blank or not one of the three supported values; `closing_time` not an ISO-8601 timestamp with a time zone (`closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z`), or not in the future (`closing_time must be in the future`); or the body is not parseable JSON |
 | 401 | `X-API-Key` missing, whitespace-only or not in the configured list |
 | 405 | Another method used on `/polls`, for example `GET` |
 | 415 | Body sent without `Content-Type: application/json` |
@@ -278,14 +303,20 @@ curl -s -X POST http://localhost:8080/polls/4/ballots \
 - Stores one ballot with a new id, the poll id, the `voter_id` and a frozen copy of the ranking.
 - Records the pair `(pollId, voter_id)` so the same voter cannot vote on this poll again.
 - A **rejected** ballot stores nothing, so a voter whose ballot was refused can still cast a
-  valid one afterwards.
+  valid one afterwards (unless the poll has closed in the meantime).
+
+**Closed polls:** once a poll's `closing_time` has been reached, every ballot is refused
+with `400` and the message `poll <id> closed at <closing_time>; ballots are no longer
+accepted`. This is checked after the API key and the poll id, and **before** the body, so a
+closed poll reports that it is closed even when the body is also invalid. Polls without a
+closing time accept ballots for as long as they exist.
 
 **Status codes**
 
 | Code | When |
 |---|---|
 | 201 | Ballot stored |
-| 400 | `pollId` is not a number; the body is missing, not parseable JSON, or not a JSON object; the body has a field other than `voter_id` and `ranked_option_ids`; `voter_id` missing, blank, not a string, or longer than 100 characters after trimming; `ranked_option_ids` missing, empty or not an array; any entry `null`, not a whole number, negative, or `>=` the poll's option count; an option id listed twice; this `voter_id` already voted on this poll |
+| 400 | `pollId` is not a number; the poll has closed (its `closing_time` is now or earlier); the body is missing, not parseable JSON, or not a JSON object; the body has a field other than `voter_id` and `ranked_option_ids`; `voter_id` missing, blank, not a string, or longer than 100 characters after trimming; `ranked_option_ids` missing, empty or not an array; any entry `null`, not a whole number, negative, or `>=` the poll's option count; an option id listed twice; this `voter_id` already voted on this poll |
 | 401 | `X-API-Key` missing, whitespace-only or not in the configured list |
 | 404 | No poll has this `pollId`, including a poll that was deleted |
 | 405 | Another method used on the ballots path, for example `DELETE` |
@@ -298,7 +329,8 @@ curl -s -X POST http://localhost:8080/polls/4/ballots \
 `GET /polls/{pollId}/results`
 
 Counts the ballots stored for a poll using the method named in the query string. This is a
-pure read: it never changes stored data, and it can be called while voting is still open.
+pure read: it never changes stored data. It can be called while voting is still open and
+after the poll has closed; the `closed` field says which.
 
 **Headers**
 
@@ -328,7 +360,7 @@ curl -s -X GET 'http://localhost:8080/polls/4/results?counting_method=borda' \
 **Example success response** — `200 OK`
 
 ```json
-{"poll_id":4,"counting_method":"borda","winning_option_id":1,"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[]}
+{"poll_id":4,"counting_method":"borda","winning_option_id":1,"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
 ```
 
 | Field | Meaning |
@@ -339,6 +371,8 @@ curl -s -X GET 'http://localhost:8080/polls/4/results?counting_method=borda' \
 | `counts` | Option id to score. **Votes** for plurality and ranked choice, **points** for Borda. JSON object keys are strings |
 | `total_ballots` | How many ballots were counted, including exhausted ones |
 | `rounds` | Ranked-choice rounds, in order. Always `[]` for plurality and Borda |
+| `closing_time` | The poll's closing time in UTC, or `null` if it never closes |
+| `closed` | `true` once the closing time has been reached, so the result is final; `false` while ballots can still change it, including for polls with no closing time |
 
 The key order inside `counts` is not significant and varies between runs of the service, so
 read it as a map rather than relying on the order shown in the examples below.
@@ -384,7 +418,7 @@ For all three methods, a poll with no ballots returns `200` with no winner rathe
 error:
 
 ```json
-{"poll_id":6,"counting_method":"ranked_choice","winning_option_id":null,"counts":{"0":0,"1":0},"total_ballots":0,"rounds":[]}
+{"poll_id":6,"counting_method":"ranked_choice","winning_option_id":null,"counts":{"0":0,"1":0},"total_ballots":0,"rounds":[],"closing_time":null,"closed":false}
 ```
 
 `winning_option_id` is `null`, every option is present in `counts` with `0`,
@@ -477,14 +511,19 @@ curl -s -X DELETE http://localhost:8080/polls/4 \
 5. **One ballot per `voter_id` per poll.** A second ballot from the same `voter_id` on the
    same poll is 400. The same `voter_id` may vote on a *different* poll. A ballot that was
    rejected does not consume the voter's single vote.
-6. **Results may be read at any time** — before any ballots are cast, during voting, and by
-   any valid key. There is no need to close or finalise a poll first, and there is currently
-   no way to close one.
-7. **Delete last.** After a successful `DELETE`, every later call on that poll returns 404:
+6. **Results may be read at any time** — before any ballots are cast, during voting, after
+   the poll has closed, and by any valid key. Check `closed` to know whether the result is
+   final.
+7. **Cast ballots before the closing time.** A poll created with a `closing_time` refuses
+   every ballot from that instant on (400). The closing time is fixed when the poll is
+   created; there is no way to change it, close a poll early or reopen it. A poll created
+   without one never closes.
+8. **Delete last.** After a successful `DELETE`, every later call on that poll returns 404:
    casting a ballot, reading results under any counting method, and deleting it again.
-8. **Only the creating key can delete.** A delete attempted by another valid key returns 401
-   and leaves the poll fully usable, so ballots can still be cast on it afterwards.
-9. **Restarting the service clears everything.** Storage is in memory, so all polls and
+9. **Only the creating key can delete.** A delete attempted by another valid key returns 401
+   and leaves the poll fully usable, so ballots can still be cast on it afterwards. A closed
+   poll can still be deleted by its owner.
+10. **Restarting the service clears everything.** Storage is in memory, so all polls and
    ballots disappear and ids restart at `1`.
 
 ---
@@ -505,7 +544,7 @@ curl -s -X POST http://localhost:8080/polls \
 ```
 
 ```json
-{"option_ids":[0,1,2],"poll_id":4}
+{"poll_id":4,"option_ids":[0,1,2],"closing_time":null}
 ```
 
 So `0` = Tacos, `1` = Pizza, `2` = Sushi.
@@ -541,9 +580,9 @@ curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/4/results?counti
 ```
 
 ```json
-{"poll_id":4,"counting_method":"plurality","winning_option_id":1,"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[]}
-{"poll_id":4,"counting_method":"borda","winning_option_id":1,"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[]}
-{"poll_id":4,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":1,"1":3,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}]}
+{"poll_id":4,"counting_method":"plurality","winning_option_id":1,"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":4,"counting_method":"borda","winning_option_id":1,"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":4,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":1,"1":3,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":null,"closed":false}
 ```
 
 Pizza (`1`) wins under all three. Plurality counts only first choices (3 of 5). Borda gives
@@ -579,7 +618,7 @@ curl -s -X POST http://localhost:8080/polls \
   -d '{"question":"Which office snack should we stock?","options":["Chips","Fruit","Cookies"],"counting_method":"ranked_choice"}'
 ```
 
-Returned `{"option_ids":[0,1,2],"poll_id":5}`, so `0` = Chips, `1` = Fruit, `2` = Cookies.
+Returned `{"poll_id":5,"option_ids":[0,1,2],"closing_time":null}`, so `0` = Chips, `1` = Fruit, `2` = Cookies.
 
 **Step 2. Cast five ballots, two of them partial rankings.**
 
@@ -604,7 +643,7 @@ curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/5/results?counti
 ```
 
 ```json
-{"poll_id":5,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":2,"1":3},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":2,"1":2,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":2},{"round":2,"counts":{"0":2,"1":3},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}]}
+{"poll_id":5,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":2,"1":3},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":2,"1":2,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":2},{"round":2,"counts":{"0":2,"1":3},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":null,"closed":false}
 ```
 
 Round 1 splits 2–2–1 with no option above half of 5, so Cookies (`2`), the lowest, is
@@ -619,7 +658,7 @@ curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/5/results?counti
 ```
 
 ```json
-{"poll_id":5,"counting_method":"plurality","winning_option_id":0,"counts":{"0":2,"1":2,"2":1},"total_ballots":5,"rounds":[]}
+{"poll_id":5,"counting_method":"plurality","winning_option_id":0,"counts":{"0":2,"1":2,"2":1},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
 ```
 
 Plurality gives a different winner: Chips (`0`) and Fruit (`1`) tie on first choices at 2
@@ -836,10 +875,47 @@ curl -s -X PUT  http://localhost:8080/polls/1   -H 'X-API-Key: demo-key-1'
 **Why:** only the four documented method-and-path combinations are mapped. There is no way to
 list or update polls.
 
-### Not covered: voting on a closed poll
+### 13. Voting after the poll has closed — `400`
 
-The proposal's "no ballots after the closing time" misuse cannot be demonstrated, because
-closing times are not implemented — see
-[Changes from the proposal](../README.md#changes-from-the-proposal) in the README. A ballot
-is accepted for as long as the poll exists.
+```bash
+curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Which map next round?","options":["Dust","Inferno","Nuke"],"counting_method":"ranked_choice","closing_time":"2026-12-05T04:41:17Z"}'
+# ... after 04:41:17 UTC:
+curl -s -X POST http://localhost:8080/polls/1/ballots -H 'X-API-Key: demo-key-1' \
+  -H 'Content-Type: application/json' -d '{"voter_id":"bo","ranked_option_ids":[2]}'
+```
+
+```json
+{"poll_id":1,"option_ids":[0,1,2],"closing_time":"2026-12-05T04:41:17Z"}
+{"timestamp":"2026-12-05T04:41:18.292+00:00","status":400,"error":"Bad Request","message":"poll 1 closed at 2026-12-05T04:41:17Z; ballots are no longer accepted","path":"/polls/1/ballots"}
+```
+
+**Why:** the poll closed at its `closing_time`, so the ballot is refused and nothing is
+stored. Ballots cast before then still count, and results stay readable, now with
+`"closed":true`:
+
+```json
+{"poll_id":1,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":0,"2":0,"1":1},"total_ballots":1,"rounds":[{"round":1,"counts":{"0":0,"2":0,"1":1},"active_ballots":1,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":"2026-12-05T04:41:17Z","closed":true}
+```
+
+### 14. A closing time in the past, or without a time zone — `400`
+
+```bash
+curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Q?","options":["A","B"],"counting_method":"borda","closing_time":"2020-01-01T00:00:00Z"}'
+curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Q?","options":["A","B"],"counting_method":"borda","closing_time":"2030-06-01T18:00:00"}'
+```
+
+```json
+{"timestamp":"2026-12-05T04:41:14.217+00:00","status":400,"error":"Bad Request","message":"closing_time must be in the future","path":"/polls"}
+{"timestamp":"2026-12-05T04:41:14.227+00:00","status":400,"error":"Bad Request","message":"closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z","path":"/polls"}
+```
+
+**Why:** a poll that is already closed when it is created could never receive a ballot, and
+a timestamp without a time zone (`Z` or an offset such as `+02:00`) is ambiguous, so neither
+is accepted. No poll is created.
 

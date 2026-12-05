@@ -4,7 +4,12 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +39,9 @@ public class PollController {
     record CreatePollRequest(
             String question,
             List<String> options,
-            @JsonProperty("counting_method") String countingMethod) {
+            @JsonProperty("counting_method") String countingMethod,
+            // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+            @JsonProperty("closing_time") String closingTime) {
     }
 
     private static final Set<String> COUNTING_METHODS =
@@ -43,19 +50,25 @@ public class PollController {
     private final PollRepository polls;
     private final BallotRepository ballots;
     private final ApiKeyValidator apiKeys;
+    private final Clock clock;
 
     /**
      * Creates the controller.
      *
+     * <p>Clock parameter AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+     * Gabriel Mieses.
+     *
      * @param polls repository used to store and look up polls
      * @param ballots repository used to store ballots
      * @param apiKeys validator for the configured client API keys
+     * @param clock the current time, used to check and enforce closing times
      */
-    public PollController(
-            PollRepository polls, BallotRepository ballots, ApiKeyValidator apiKeys) {
+    public PollController(PollRepository polls, BallotRepository ballots,
+            ApiKeyValidator apiKeys, Clock clock) {
         this.polls = polls;
         this.ballots = ballots;
         this.apiKeys = apiKeys;
+        this.clock = clock;
     }
 
     /**
@@ -63,9 +76,12 @@ public class PollController {
      *
      * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
      *
+     * <p>Optional {@code closing_time} AI-generated with Claude Code (Opus 5.5); reviewed and
+     * tested by Gabriel Mieses.
+     *
      * @param apiKey API key of the client program
-     * @param request the poll's question, options and counting method
-     * @return the new poll's id and zero-based option ids
+     * @param request the poll's question, options, counting method and optional closing time
+     * @return the new poll's id, zero-based option ids and closing time (null if none)
      */
     @PostMapping("/polls")
     @ResponseStatus(HttpStatus.CREATED)
@@ -83,9 +99,15 @@ public class PollController {
                     "question, at least 2 distinct non-blank options, and a counting_method of "
                             + COUNTING_METHODS + " are required");
         }
-        Poll poll = polls.save(new Poll(
-                null, request.question(), request.options(), apiKey, request.countingMethod()));
-        return Map.of("poll_id", poll.id(), "option_ids", poll.optionIds());
+        Instant closingTime = parseClosingTime(request.closingTime());
+        Poll poll = polls.save(new Poll(null, request.question(), request.options(), apiKey,
+                request.countingMethod(), closingTime));
+        // A LinkedHashMap, because Map.of cannot hold the null closing_time of an open poll.
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("poll_id", poll.id());
+        response.put("option_ids", poll.optionIds());
+        response.put("closing_time", closingTime == null ? null : closingTime.toString());
+        return response;
     }
 
     /**
@@ -96,6 +118,9 @@ public class PollController {
      *
      * <p>Strict body validation via {@link CastBallotRequest#parse} AI-generated with Claude
      * Code (Opus 5.5); reviewed and tested by JB Diei.
+     *
+     * <p>Closed-poll check AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+     * Gabriel Mieses.
      *
      * @param apiKey API key of the client program
      * @param pollId id of the poll being voted on
@@ -112,7 +137,11 @@ public class PollController {
         Poll poll = polls.findById(pollId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "unknown poll_id " + pollId));
-        // TODO: reject ballots once the poll is closed, after polls store a closing time.
+        // Checked before the body, since a closed poll accepts no ballot at all.
+        if (poll.isClosedAt(clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "poll " + pollId
+                    + " closed at " + poll.closingTime() + "; ballots are no longer accepted");
+        }
         CastBallotRequest request = CastBallotRequest.parse(body, poll.options().size());
         Ballot ballot = ballots.saveIfFirstVote(
                         new Ballot(null, pollId, request.voterId(), request.rankedOptionIds()))
@@ -164,6 +193,33 @@ public class PollController {
     public void handleUnreadableBody(HttpServletResponse response) throws IOException {
         response.sendError(HttpStatus.BAD_REQUEST.value(),
                 "request body is missing or is not valid JSON");
+    }
+
+    /**
+     * Reads an optional closing time. It must be an ISO-8601 timestamp with a time zone or
+     * offset, and strictly in the future.
+     *
+     * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+     *
+     * @param value the {@code closing_time} field, or null when it was not sent
+     * @return the closing time, or null for a poll that never closes
+     */
+    private Instant parseClosingTime(String value) {
+        if (value == null) {
+            return null;
+        }
+        Instant closingTime;
+        try {
+            closingTime = OffsetDateTime.parse(value).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "closing_time must be an "
+                    + "ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z", e);
+        }
+        if (!closingTime.isAfter(clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "closing_time must be in the future");
+        }
+        return closingTime;
     }
 
     private static boolean isBlank(String value) {
