@@ -7,9 +7,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Hand-calculated election examples and invalid-data tests for Issue #6.
@@ -18,6 +21,107 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class CountingAlgorithmsTest {
     private static final List<Long> OPTIONS = List.of(1L, 2L, 3L);
+
+    // AI-generated with OpenAI Codex; reviewed and tested by Haoran Guo.
+    @ParameterizedTest
+    @MethodSource("com.lecoders.poll.results.ResultsTestFixtures#elections")
+    void matchesSharedElectionOracle(CountingMethod method, List<List<Long>> ballots,
+            Map<Long, Long> expected) {
+        CountResult result = CountingAlgorithms.count(ResultsTestFixtures.OPTIONS, ballots, method);
+        assertThat(result.counts()).isEqualTo(expected);
+        assertThat(result.winningOptionId()).isEqualTo(1L);
+        assertThat(result.totalBallots()).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CountingMethod.class)
+    void oneBallotSupportsMinimumAndPartialRankingLengths(CountingMethod method) {
+        for (List<Long> ranking : List.of(List.of(2L), List.of(2L, 0L), List.of(2L, 0L, 1L))) {
+            CountResult result = CountingAlgorithms.count(ResultsTestFixtures.OPTIONS,
+                    List.of(ranking), method);
+            long firstScore = method == CountingMethod.BORDA ? 2 : 1;
+            long secondScore = method == CountingMethod.BORDA && ranking.size() > 1 ? 1 : 0;
+            assertThat(result.counts()).isEqualTo(Map.of(0L, secondScore, 1L, 0L, 2L, firstScore));
+            assertThat(result.winningOptionId()).isEqualTo(2L);
+            assertThat(result.totalBallots()).isEqualTo(1);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(CountingMethod.class)
+    void acceptsExactlyTwoOptionsAndDoesNotMutateInputs(CountingMethod method) {
+        List<Long> options = new ArrayList<>(List.of(10L, 2L));
+        List<Long> ranking = new ArrayList<>(List.of(10L, 2L));
+        List<List<Long>> ballots = new ArrayList<>(List.of(ranking));
+        CountResult result = CountingAlgorithms.count(options, ballots, method);
+        assertThat(result.counts()).isEqualTo(Map.of(10L, 1L, 2L, 0L));
+        assertThat(result.winningOptionId()).isEqualTo(10L);
+        assertThat(options).containsExactly(10L, 2L);
+        assertThat(ranking).containsExactly(10L, 2L);
+        assertThat(ballots).containsExactly(ranking);
+        ranking.clear();
+        options.clear();
+        ballots.clear();
+        assertThat(result.counts()).isEqualTo(Map.of(10L, 1L, 2L, 0L));
+        assertThatThrownBy(() -> result.counts().put(10L, 99L))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> result.rounds().add(null))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, 2, 2, 3, 2", "3, 2, 1, 2, 2", "4, 1, 1, 1, -1"})
+    void rankedChoiceChecksBelowAtAndAboveHalf(int first, int second, int third,
+            int rounds, long eliminated) {
+        CountResult result = CountingAlgorithms.count(ResultsTestFixtures.OPTIONS,
+                ResultsTestFixtures.firstChoices(first, second, third),
+                CountingMethod.RANKED_CHOICE);
+        assertThat(result.winningOptionId()).isEqualTo(0L);
+        assertThat(result.totalBallots()).isEqualTo(6);
+        assertThat(result.rounds()).hasSize(rounds);
+        CountResult.Round initial = result.rounds().get(0);
+        assertThat(initial.counts()).isEqualTo(Map.of(0L, (long) first,
+                1L, (long) second, 2L, (long) third));
+        assertThat(initial.activeBallots()).isEqualTo(6);
+        assertThat(initial.exhaustedBallots()).isZero();
+        assertThat(initial.eliminatedOptionId()).isEqualTo(eliminated < 0 ? null : eliminated);
+        for (int index = 0; index < result.rounds().size(); index++) {
+            CountResult.Round round = result.rounds().get(index);
+            assertThat(round.round()).isEqualTo(index + 1);
+            assertThat(round.activeBallots() + round.exhaustedBallots()).isEqualTo(6);
+        }
+    }
+
+    @Test
+    void rankedChoiceEliminatesHighestIdAmongTiedLastPlaceCandidates() {
+        CountResult result = CountingAlgorithms.count(List.of(2L, 0L, 1L),
+                List.of(List.of(0L), List.of(0L), List.of(1L, 0L), List.of(2L, 1L)),
+                CountingMethod.RANKED_CHOICE);
+        assertThat(result.rounds()).hasSize(3);
+        assertThat(result.rounds().get(0).eliminatedOptionId()).isEqualTo(2L);
+        assertThat(result.rounds().get(1).eliminatedOptionId()).isEqualTo(1L);
+        assertThat(result.counts()).isEqualTo(Map.of(0L, 3L));
+        assertThat(result.rounds().get(2).exhaustedBallots()).isEqualTo(1);
+        assertThat(result.winningOptionId()).isEqualTo(0L);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("com.lecoders.poll.results.ResultsTestFixtures#invalidBallotSets")
+    void rejectsEachInvalidRankingPartition(String partition, List<List<Long>> ballots) {
+        for (CountingMethod method : CountingMethod.values()) {
+            assertThatIllegalArgumentException().as(partition + ": " + method).isThrownBy(() ->
+                    CountingAlgorithms.count(ResultsTestFixtures.OPTIONS, ballots, method));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("com.lecoders.poll.results.ResultsTestFixtures#invalidOptions")
+    void rejectsEachInvalidOptionPartition(String partition, List<Long> options) {
+        for (CountingMethod method : CountingMethod.values()) {
+            assertThatIllegalArgumentException().as(partition + ": " + method).isThrownBy(() ->
+                    CountingAlgorithms.count(options, List.of(), method));
+        }
+    }
 
     @ParameterizedTest
     @EnumSource(CountingMethod.class)
