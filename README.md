@@ -3,8 +3,8 @@
 A Spring Boot REST service for ranked-choice polling. It has **no user interface**: every
 feature is reached over HTTP by client programs, which create a poll, submit ranked ballots
 on behalf of their users, and ask for results computed by **plurality**, **ranked choice**
-(instant runoff) or **Borda count**. All four endpoints are authenticated with an API key
-that identifies the calling client program.
+(instant runoff) or **Borda count**. Every poll endpoint is authenticated with an API key
+that identifies the calling client program instance, which gets its key from `POST /clients`.
 
 Storage is in memory only (`ConcurrentHashMap`), so every poll and ballot is lost when the
 service restarts, and poll and ballot ids restart at `1`.
@@ -45,12 +45,7 @@ Roles below are taken from the git history and the per-task AI usage docs in
 | 10 | — | Any valid API key may **cast ballots on** and **read results of** any poll. Only `DELETE` is restricted to the key that created the poll. | Matches the proposal, which scoped ownership to deletion only. |
 | 11 | — | Results can return **500** when stored ballot data is inconsistent with the poll's options. | Inconsistent stored data is a fault in the service, not in the client's request, so `ResultsService` maps that `IllegalArgumentException` to 500 rather than 400. Not reachable through the public API in iteration 1; covered only by a mocked unit test. |
 | 12 | API keys are validated (no way to obtain one was specified) | Clients obtain keys by registering with **`POST /clients`**, which returns a unique random key per client **instance**. No keys are committed in the configuration; polls record the creating key and ballots the submitting key. | The proposal never said how a client gets a key. Registration lets any number of instances of the same client program run at once, on different machines, and be told apart by key (an iteration 2 requirement), and it keeps secrets out of the repository. |
-
-### Not implemented yet
-
-- **No endpoint reads a poll back.** There is no `GET /polls` or `GET /polls/{pollId}`, so a
-  client cannot recover a poll's question or option labels after the `POST /polls` response.
-  Only `option_ids` (the numeric positions) can be rediscovered, via a results call.
+| 13 | — | Adds **`GET /polls/{pollId}`**, which returns a poll's question, labelled options, counting method and open/closed status, plus `is_owner` for the caller. | Without it, a client instance that joins a poll another instance created (or loses the create response) cannot show voters what they are choosing between, which the multi-instance client in iteration 2 needs. It never returns the creator's key. |
 
 ---
 
@@ -194,17 +189,18 @@ AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 
 ## API documentation
 
-The service exposes five endpoints. Each client program instance first registers with `POST /clients` to get its own API key, then sends it in the `X-API-Key` header on every poll endpoint:
+The service exposes six endpoints. Each client program instance first registers with `POST /clients` to get its own API key, then sends it in the `X-API-Key` header on every poll endpoint:
 
 | Method | Path | What it does | Auth |
 |---|---|---|---|
 | `POST` | `/clients` | Registers a client program instance from a `client_name` and returns its `client_id` and a new random `api_key`. Each instance gets its own key, even when several register with the same name | None: this is how a client gets a key |
-| `POST` | `/polls` | Creates a poll from a question, at least 2 distinct options, a counting method and an optional `closing_time`; returns the `poll_id`, zero-based `option_ids` and `closing_time` | Any configured API key; that key becomes the poll's owner |
-| `POST` | `/polls/{pollId}/ballots` | Records one voter's ranked option ids on a poll, at most one ballot per `voter_id` per poll, and only before the poll's closing time | Any configured API key, including keys that did not create the poll |
-| `GET` | `/polls/{pollId}/results` | Counts the poll's ballots by `plurality`, `ranked_choice` or `borda` (required query parameter) and returns the winner, per-option scores, ranked-choice rounds and whether the poll has closed | Any configured API key |
+| `POST` | `/polls` | Creates a poll from a question, at least 2 distinct options, a counting method and an optional `closing_time`; returns the `poll_id`, zero-based `option_ids` and `closing_time` | Any registered API key; that key becomes the poll's owner |
+| `GET` | `/polls/{pollId}` | Returns a poll's question, its options with their ids and labels, its counting method, `closing_time`, whether it has `closed`, and whether the caller is its owner (`is_owner`) | Any registered API key |
+| `POST` | `/polls/{pollId}/ballots` | Records one voter's ranked option ids on a poll, at most one ballot per `voter_id` per poll, and only before the poll's closing time | Any registered API key, including keys that did not create the poll |
+| `GET` | `/polls/{pollId}/results` | Counts the poll's ballots by `plurality`, `ranked_choice` or `borda` (required query parameter) and returns the winner, per-option scores, ranked-choice rounds and whether the poll has closed | Any registered API key |
 | `DELETE` | `/polls/{pollId}` | Deletes the poll and every ballot cast on it | **Only the API key that created the poll** |
 
-A poll created with a `closing_time` refuses ballots from that time on; results stay readable and report `closed`. There is no endpoint to list or read back a poll, and a closing time cannot be changed after creation.
+A poll created with a `closing_time` refuses ballots from that time on; results stay readable and report `closed`. `GET /polls/{pollId}` reads a poll back; there is no endpoint to list polls, and a closing time cannot be changed after creation.
 
 **See [docs/API.md](docs/API.md)** for the full reference: authentication and key
 configuration, the exact error body, per-endpoint parameters, validation rules, status
@@ -235,7 +231,7 @@ mvn test     # tests plus the coverage report
 mvn verify   # tests, then Checkstyle and the branch-coverage gate
 ```
 
-The suite has **357 tests**. The test classes are:
+The suite has **396 tests**. The test classes are:
 
 | Test class | Tests | What it covers |
 |---|---|---|
@@ -249,6 +245,8 @@ The suite has **357 tests**. The test classes are:
 | `results/ResultsServiceTest` | 34 | `ResultsService` with a mocked repository and ballot store: method validated before storage is touched, 404 for an unknown poll, the requested method honoured over the stored one, and corrupt stored data mapped to 500; iteration 2 adds partitions of the method input (invalid methods never touch storage), absent poll ids, empty polls and corrupt stored rankings |
 | `results/ResultsHttpTest` | 8 | Full-stack HTTP: create, cast and count over a real port for all three methods, ranked-choice rounds, an empty poll, 400/401/404 handling, that rejected ballots do not change results, and that deleting one poll does not affect another |
 | `results/StorageAndAuthTest` | 3 | Storage and auth invariants: ballot snapshots are immutable and isolated per poll, a caller cannot mutate a saved poll's option order, and an empty key list denies everyone |
+| `read/PollViewTest` | 15 | Unit tests of `PollView.of`, which turns a stored poll into the `GET /polls/{pollId}` response: options numbered 0 to n-1 for 2 (minimum) and 10 options, no closing time vs. one reported in UTC, the clock 1 ms before, exactly at and 1 ms after closing, the creator's key vs. other, null, empty, wrong-case and padded keys for `is_owner`, and an options list that cannot be changed afterwards |
+| `read/ReadPollControllerTest` | 24 | `GET /polls/{pollId}` through the whole application with only the clock replaced (`MutableClock`), grouped with `@Nested` classes by input. Poll id: existing, unknown (999999, 0, -1, the largest `long`), deleted, and not a `long` (letters, fraction, overflow, blank). API key: missing, blank, unknown (also on an unknown poll, so 401 wins over 404), another client (`is_owner` false, creator's key never returned). Closing time: shown in UTC; open 1 ms before, closed at and after. With other endpoints: option ids read back are the ones ballots and results use, reads are repeatable and change nothing, `POST`/`PUT` get 405 |
 | `poll/PollClosingTimeTest` | 8 | Unit tests of `Poll.isClosedAt` (no closing time; 1 day and 1 ms before, exactly at, 1 ms and 1 day after the closing time) and of `PollRepository.save` keeping the closing time |
 | `poll/ClosingTimeControllerTest` | 27 | `closing_time` on `POST /polls` (absent, `null`, UTC, other offset, fractional seconds; 1 ms before, at and after now; nine malformed values; a JSON object; key checked first) and ballots on polls with no closing time, 1 ms before, at and after it, with real repositories and a `MutableClock` test double |
 | `results/ResultsClosingTimeTest` | 5 | Internal integration of `ResultsService` with the real repositories: `closing_time` and `closed` in results before, at and after closing, for a poll that never closes, and ballots cast before closing still counted |
@@ -274,8 +272,8 @@ by hand, so closing-time boundaries are checked to the millisecond without sleep
   `http://localhost:8080`. Folder 0 registers two client instances with `POST /clients` and
   stores their keys in the `apiKey` and `otherApiKey` collection variables, so the collection
   needs no pre-configured keys and runs against any instance of the service
-- **Coverage:** folder 0 for client registration, one folder per poll endpoint, and folder 5
-  for closing times — 97 requests and 182 assertions covering each success path and every misuse case documented in
+- **Coverage:** folder 0 for client registration, one folder per poll endpoint, folder 5 for
+  closing times and folder 6 for reading a poll — 112 requests and 202 assertions covering each success path and every misuse case documented in
   [docs/API.md](docs/API.md). Folder 5 creates a poll that closes 3 seconds later and waits for
   it to close, so a full run takes about 5 seconds
 - **How to run:** start the service with `mvn spring-boot:run`, then either import both
@@ -316,14 +314,14 @@ run of the full build.
 | CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
 These were produced by the most recent local run of `mvn clean verify` followed by the
-Newman command above (5 December 2026, with client registration added on top of PR #59), which reported:
+Newman command above (5 December 2026, with client registration and `GET /polls/{pollId}`), which reported:
 
-- **357 tests, 0 failures** and `BUILD SUCCESS`
+- **396 tests, 0 failures** and `BUILD SUCCESS`
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
-- **Branch coverage 168 of 172 = 97.67%**, against the 80% gate in `pom.xml`
-  (lines 320/323 = 99.07%, instructions 1612/1620 = 99.51%)
-- **97 Postman requests, 182 assertions, 0 failures**
+- **Branch coverage 170 of 174 = 97.70%**, against the 80% gate in `pom.xml`
+  (lines 334/337 = 99.11%, instructions 1723/1731 = 99.54%)
+- **112 Postman requests, 202 assertions, 0 failures**
 
 Open `reports/jacoco/index.html` in a browser for the per-class breakdown. CI produces the
 same reports on every pull request (download `ci-reports` from the run).

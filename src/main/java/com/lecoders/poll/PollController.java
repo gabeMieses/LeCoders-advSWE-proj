@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -108,6 +109,30 @@ public class PollController {
         response.put("option_ids", poll.optionIds());
         response.put("closing_time", closingTime == null ? null : closingTime.toString());
         return response;
+    }
+
+    /**
+     * Returns a poll's question, labelled options and status, so a client instance that only
+     * knows the poll id (for example one that joined a poll another instance created) can show
+     * voters what they are voting on. Any valid API key may read any poll; reading changes
+     * nothing.
+     *
+     * <p>AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+     *
+     * @param apiKey API key of the client program
+     * @param pollId id of the poll to read
+     * @return the poll's id, question, options, counting method, closing time, whether it has
+     *     closed, and whether the caller created it
+     */
+    @GetMapping("/polls/{pollId}")
+    public PollView readPoll(
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
+            @PathVariable long pollId) {
+        apiKeys.requireValid(apiKey);
+        Poll poll = polls.findById(pollId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "unknown poll_id " + pollId));
+        return PollView.of(poll, apiKey, clock.instant());
     }
 
     /**

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PollView.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll</a> &gt; <span class="el_source">PollView.java</span></div><h1>PollView.java</h1><pre class="source lang-java linenums">package com.lecoders.poll;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.time.Instant;
+import java.util.List;
+import java.util.stream.IntStream;
+
+/**
+ * The {@code GET /polls/{pollId}} response: everything a client needs to show a poll to
+ * voters, without revealing which API key created it.
+ *
+ * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+ *
+ * @param pollId the poll's id
+ * @param question the question the poll asks
+ * @param options the options with their ids, in id order (0 to n-1)
+ * @param countingMethod the counting method the poll was created with
+ * @param closingTime the closing time in UTC (ISO-8601), or null for a poll that never closes
+ * @param closed true once the closing time has been reached; ballots are then refused
+ * @param isOwner true if the API key that made this request is the one that created the poll,
+ *     and so may delete it
+ */
+public record PollView(
+        @JsonProperty(&quot;poll_id&quot;) long pollId,
+        String question,
+        List&lt;OptionView&gt; options,
+        @JsonProperty(&quot;counting_method&quot;) String countingMethod,
+        @JsonProperty(&quot;closing_time&quot;) String closingTime,
+        boolean closed,
+        @JsonProperty(&quot;is_owner&quot;) boolean isOwner) {
+
+    /**
+     * Takes an immutable copy of the options, so the view cannot be changed after it is built.
+     */
+<span class="fc" id="L35">    public PollView {</span>
+<span class="fc" id="L36">        options = List.copyOf(options);</span>
+<span class="fc" id="L37">    }</span>
+
+    /**
+     * Builds the view of a stored poll for one caller at one moment.
+     *
+     * @param poll the stored poll
+     * @param callerKey the API key of the client making the request
+     * @param now the current time, used to decide whether the poll has closed
+     * @return the poll as the caller should see it
+     */
+    public static PollView of(Poll poll, String callerKey, Instant now) {
+<span class="fc" id="L48">        List&lt;OptionView&gt; options = IntStream.range(0, poll.options().size())</span>
+<span class="fc" id="L49">                .mapToObj(index -&gt; new OptionView(index, poll.options().get(index)))</span>
+<span class="fc" id="L50">                .toList();</span>
+<span class="fc" id="L51">        return new PollView(poll.id(), poll.question(), options, poll.countingMethod(),</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">                poll.closingTime() == null ? null : poll.closingTime().toString(),</span>
+<span class="fc" id="L53">                poll.isClosedAt(now), poll.apiKey().equals(callerKey));</span>
+    }
+
+    /**
+     * One answer option: the id ballots use to rank it, and its label.
+     *
+     * @param optionId the option's id, its zero-based position in the poll
+     * @param text the option's label
+     */
+<span class="fc" id="L62">    public record OptionView(@JsonProperty(&quot;option_id&quot;) long optionId, String text) {</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
