@@ -138,7 +138,8 @@ several distinct causes of the same status code indistinguishable.
 | Source | Example text | Notes |
 |---|---|---|
 | The reason passed to a `ResponseStatusException` in the service's own code | `voter_id is required`, `voter dup has already voted on this poll`, `unknown option id 4`, `only the client program that created the poll may delete it` | Written for clients, and the most useful case to branch on |
-| Spring's request handling, before any handler runs | `Method 'PUT' is not supported.`, `Content-Type 'application/x-www-form-urlencoded;charset=UTF-8' is not supported.`, `JSON parse error: Unexpected end-of-input within/between Object entries` | Framework wording, so it can change when Spring Boot is upgraded |
+| A missing or unparseable body on `POST /polls` or `POST /polls/{pollId}/ballots` | `request body is missing or is not valid JSON` | Fixed wording from the service, with no parser or Java class details |
+| Spring's request handling, before any handler runs | `Method 'PUT' is not supported.`, `Content-Type 'application/x-www-form-urlencoded;charset=UTF-8' is not supported.` | Framework wording, so it can change when Spring Boot is upgraded |
 | Spring's path-variable binding | `Method parameter 'pollId': Failed to convert value of type 'java.lang.String' to required type 'long'; For input string: "abc"` | Mentions internal types; do not show it to end users |
 
 Two cautions when reading `message`:
@@ -249,8 +250,13 @@ not have to list every option.
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `voter_id` | string | yes | Must not be missing, `null`, empty or only whitespace. Must not have already voted on **this** poll |
-| `ranked_option_ids` | array of integer | yes | At least one entry, ordered most preferred first. Every entry must be non-`null` and in `0 .. optionCount-1` for this poll. No entry may repeat. May omit options (partial ranking allowed) |
+| `voter_id` | string | yes | Must be a JSON string (a number such as `123` is rejected). Leading and trailing whitespace is removed before anything else, so `" Alice "` is stored and compared as `"Alice"`. After trimming it must not be empty and must be at most 100 characters. Comparison is **case-sensitive**: `"Alice"` and `"alice"` are different voters. Must not have already voted on **this** poll |
+| `ranked_option_ids` | array of integer | yes | At least one entry, ordered most preferred first. Every entry must be a whole JSON number (not `1.9`, `1.0` or the string `"1"`), non-`null`, and in `0 .. optionCount-1` for this poll. No entry may repeat. May omit options (partial ranking allowed) |
+
+The body must be a JSON object containing **only** these two fields. Any other field,
+including a differently spelled one such as `voterId` or `rankedOptionIds`, is rejected
+with `400 unknown field '<name>'; expected only voter_id and ranked_option_ids`. Unlike
+`POST /polls`, this endpoint never ignores fields or converts values between types.
 
 **Example request**
 
@@ -279,7 +285,7 @@ curl -s -X POST http://localhost:8080/polls/4/ballots \
 | Code | When |
 |---|---|
 | 201 | Ballot stored |
-| 400 | `pollId` is not a number; `voter_id` missing or blank; `ranked_option_ids` missing or empty; any entry `null`, negative, or `>=` the poll's option count; an option id listed twice; this `voter_id` already voted on this poll; or the body is not parseable JSON |
+| 400 | `pollId` is not a number; the body is missing, not parseable JSON, or not a JSON object; the body has a field other than `voter_id` and `ranked_option_ids`; `voter_id` missing, blank, not a string, or longer than 100 characters after trimming; `ranked_option_ids` missing, empty or not an array; any entry `null`, not a whole number, negative, or `>=` the poll's option count; an option id listed twice; this `voter_id` already voted on this poll |
 | 401 | `X-API-Key` missing, whitespace-only or not in the configured list |
 | 404 | No poll has this `pollId`, including a poll that was deleted |
 | 405 | Another method used on the ballots path, for example `DELETE` |
