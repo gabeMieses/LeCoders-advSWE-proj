@@ -36,6 +36,17 @@ public record CastBallotRequest(String voterId, List<Integer> rankedOptionIds) {
     private static final Set<String> FIELDS = Set.of(VOTER_ID, RANKED_OPTION_IDS);
 
     /**
+     * Stores an unmodifiable copy of the ranking, so neither the caller's list nor the one
+     * returned by {@link #rankedOptionIds()} can change this request (SpotBugs
+     * EI_EXPOSE_REP and EI_EXPOSE_REP2).
+     *
+     * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+     */
+    public CastBallotRequest {
+        rankedOptionIds = List.copyOf(rankedOptionIds);
+    }
+
+    /**
      * Validates a cast-ballot body against a poll with the given number of options.
      *
      * @param body the parsed request body; may be null or any JSON value
