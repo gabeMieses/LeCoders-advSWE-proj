@@ -7,6 +7,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lecoders.poll.CastBallotRequest;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,6 +53,17 @@ class CastBallotRequestTest {
                     "{\"voter_id\": \"alice\", \"ranked_option_ids\": [2, 0, 1]}");
             assertThat(request.voterId()).isEqualTo("alice");
             assertThat(request.rankedOptionIds()).containsExactly(2, 0, 1);
+        }
+
+        @Test
+        void ranking_isCopiedAndUnmodifiable() {
+            List<Integer> ranking = new ArrayList<>(List.of(1, 0));
+            CastBallotRequest request = new CastBallotRequest("alice", ranking);
+
+            ranking.set(0, 2);
+            assertThat(request.rankedOptionIds()).containsExactly(1, 0);
+            assertThatThrownBy(() -> request.rankedOptionIds().add(2))
+                    .isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
