@@ -71,11 +71,13 @@ Run these from the project root (the folder containing `pom.xml`).
 |---|---|
 | `mvn spring-boot:run` | Builds and starts the service on <http://localhost:8080> |
 | `mvn test` | Runs all unit tests and writes the coverage report |
-| `mvn verify` | Runs tests, then **fails** if there is any style violation or branch coverage is below 55% |
+| `mvn verify` | Runs tests, then **fails** if there is any style violation (Checkstyle), any static analysis finding (PMD, SpotBugs) or branch coverage is below 80% |
 | `mvn checkstyle:checkstyle` | Writes a full HTML style report without failing the build |
+| `mvn compile pmd:pmd spotbugs:spotbugs` | Writes the PMD and SpotBugs reports (`target/pmd.xml`, `target/spotbugsXml.xml`) without failing the build |
 
 **Run `mvn verify` before opening a pull request.** If it prints `BUILD SUCCESS`,
-your code passes the style check and the coverage threshold.
+your code passes the style check, both bug finders and the coverage threshold. CI runs the
+same command on every pull request (see [Continuous integration](#continuous-integration-github-actions)).
 
 ### Style checking (Checkstyle)
 
@@ -110,9 +112,82 @@ IntelliJ, so no editor changes are needed. If Checkstyle reports an
 
 - **Tool:** JaCoCo 0.8.13 via `jacoco-maven-plugin`
 - **Config:** `pom.xml` (the `jacoco-maven-plugin` block). The threshold is the
-  `jacoco.branch.minimum` property, currently `0.55`.
+  `jacoco.branch.minimum` property, currently `0.80` (raised from `0.55` in iteration 2).
 - **Report:** after `mvn test`, open `target/site/jacoco/index.html` in a browser.
   The "Missed Branches" column shows which `if`/`switch` paths no test reaches.
+
+### Static analysis (PMD and SpotBugs)
+
+Two bug finders analyse the **service code** (`src/main/java`) without running it. Both are
+configured in `pom.xml` and run as part of `mvn verify`, which **fails on any finding**.
+
+| Tool | Version | What it checks | Rule set |
+|---|---|---|---|
+| **PMD** | PMD 7.17.0 via `maven-pmd-plugin` 3.28.0 | Source code: error-prone patterns, poor design, best-practice violations | PMD's recommended Java rule set, `rulesets/java/quickstart.xml`, minus one rule (below). Config: `config/pmd/ruleset.xml` |
+| **SpotBugs** | SpotBugs 4.9.8 via `spotbugs-maven-plugin` 4.9.8.1 | Compiled bytecode: null dereferences, exposed mutable state, concurrency and correctness bugs | All default detectors, `effort=Max`, default `Medium` confidence threshold. Exclusions: `config/spotbugs/exclude.xml` |
+
+**Disabled or excluded checks, and why**
+
+- **PMD `DanglingJavadoc`** (turned off in `config/pmd/ruleset.xml`). PMD 7.17 reports the
+  Javadoc on record compact constructors (`Ballot`, `Poll`, `CountResult`, `ResultResponse`) as
+  belonging to nothing. That Javadoc is valid Java, and our Checkstyle ruleset *requires* it
+  (`MissingJavadocMethod` covers compact constructors), so the two tools contradict each other.
+- **SpotBugs `EI_EXPOSE_REP2` in the constructors of `PollController`, `ResultsService` and
+  `RepositoryRankedBallotStore`** (excluded in `config/spotbugs/exclude.xml`). SpotBugs warns
+  that these constructors keep a reference to a mutable object passed in from outside. Those
+  objects are the Spring-managed repositories and clock, which are deliberately shared between
+  components; copying them would give each component its own empty data store.
+
+**Before and after**
+
+The bug finders were first run on the iteration 1 code, the findings were fixed or justified,
+and the tools were run again. Both reports are committed:
+
+| | PMD | SpotBugs | Reports |
+|---|---|---|---|
+| **Before** | 6 findings | 8 findings | `reports/static-analysis/before/pmd.xml`, `reports/static-analysis/before/spotbugsXml.xml` |
+| **After** | 0 findings | 0 findings | `reports/static-analysis/after/pmd.xml`, `reports/static-analysis/after/spotbugsXml.xml` |
+
+| Finding (before) | Tool | Resolution |
+|---|---|---|
+| `ResultsService.ResultResponse` stored and returned the caller's mutable `counts` map and `rounds` list, so results could be changed after they were computed (`EI_EXPOSE_REP`, `EI_EXPOSE_REP2`, 4 findings) | SpotBugs | **Fixed:** the record's constructor now takes immutable copies (`Map.copyOf`, `List.copyOf`) |
+| `CountingAlgorithms.rankedChoice` declared a variable as the implementation type `TreeSet` (`LooseCoupling`) | PMD | **Fixed:** declared as the `NavigableSet` interface |
+| Repositories stored by controller/service constructors (`EI_EXPOSE_REP2`, 4 findings) | SpotBugs | False positive, excluded with the reason above |
+| Javadoc on record compact constructors (`DanglingJavadoc`, 4 findings) | PMD | False positive, rule disabled with the reason above |
+| `PollApplication` has only static methods (`UseUtilityClass`) | PMD | False positive: Spring must instantiate this class. Resolved for good when the class gained the `clock()` bean method |
+
+Because the bug finders now run in CI, new bugs are caught on the pull request that introduces
+them. For example, CI flagged two `EI_EXPOSE_REP` findings in the new `CastBallotRequest`, which
+were fixed in PR #58 before any further merges.
+
+To re-run them locally: `mvn compile pmd:pmd spotbugs:spotbugs` (reports in `target/`), or
+`mvn verify` to run them as a pass/fail check.
+
+### Continuous integration (GitHub Actions)
+
+- **Workflow:** `.github/workflows/CI.yml`
+- **When it runs:** on every push to `main` and on every pull request into `main`. Branch
+  protection requires the check to pass before a pull request can be merged.
+- **What it runs**, in order, on a fresh Ubuntu machine with Java 17:
+  1. `mvn -B verify`: compiles, runs every JUnit test (unit, class and integration), checks
+     branch coverage is at least 80% (JaCoCo), and runs Checkstyle, PMD and SpotBugs. Any
+     failure fails the build.
+  2. Starts the built service and runs the Postman collection against it with Newman
+     (`postman/LeCoders-poll-service.postman_collection.json` with
+     `postman/local.postman_environment.json`).
+  3. Uploads every report as a downloadable artifact named `ci-reports`: JUnit results
+     (`target/surefire-reports/`), JaCoCo HTML, Checkstyle, PMD, SpotBugs, Newman JSON/JUnit
+     reports and the service log.
+- **Where to see results:** the **Checks** tab of any pull request, or the
+  [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions). Open a run and
+  scroll to **Artifacts** to download `ci-reports`. Each run also writes a short summary on
+  its page.
+- **Build and test via CI:** push a branch and open a pull request into `main`; the workflow
+  starts automatically. To re-run it without new commits, open the run in the Actions tab and
+  choose **Re-run jobs**. To reproduce CI locally, run `mvn verify`, then start the service
+  (`mvn spring-boot:run`) and run the Newman command in [API tests](#api-tests).
+
+AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 
 ---
 
@@ -224,6 +299,9 @@ run of the full build.
 | Checkstyle, XML | `reports/checkstyle/checkstyle-result.xml` | the same run; copy `target/checkstyle-result.xml` |
 | JaCoCo coverage | `reports/jacoco/index.html` (plus `jacoco.xml` and `jacoco.csv` beside it) | `mvn verify`, then copy the whole `target/site/jacoco/` directory |
 | Newman API tests | `reports/postman/newman-report.json` | the Newman command in [API tests](#api-tests) above |
+| PMD, before / after fixes | `reports/static-analysis/before/pmd.xml`, `reports/static-analysis/after/pmd.xml` | `mvn compile pmd:pmd`, then copy `target/pmd.xml` |
+| SpotBugs, before / after fixes | `reports/static-analysis/before/spotbugsXml.xml`, `reports/static-analysis/after/spotbugsXml.xml` | `mvn compile spotbugs:spotbugs`, then copy `target/spotbugsXml.xml` |
+| CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
 These were produced by the most recent local run of `mvn verify` followed by
 `mvn checkstyle:checkstyle`, which reported:
