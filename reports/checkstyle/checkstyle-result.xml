@@ -10,6 +10,8 @@
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/Ballot.java">
 </file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/PollView.java">
+</file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/results/ResultsController.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/results/CountingAlgorithms.java">
@@ -41,6 +43,10 @@
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/delete/DeletePollControllerTest.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/delete/DeletePollFlowTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/read/PollViewTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/read/ReadPollControllerTest.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/results/ResultsTestFixtures.java">
 </file>
