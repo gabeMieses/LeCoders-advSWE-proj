@@ -3,8 +3,10 @@
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -18,44 +20,83 @@ import org.springframework.web.server.ResponseStatusException;
 public class ResultsService {
     private final PollRepository polls;
     private final RankedBallotStore ballots;
+    private final Clock clock;
 
     /** Uses the shared poll repository and replaceable ballot read boundary. */
-<span class="fc" id="L23">    public ResultsService(PollRepository polls, RankedBallotStore ballots) {</span>
-<span class="fc" id="L24">        this.polls = polls;</span>
-<span class="fc" id="L25">        this.ballots = ballots;</span>
-<span class="fc" id="L26">    }</span>
+    public ResultsService(PollRepository polls, RankedBallotStore ballots) {
+<span class="fc" id="L27">        this(polls, ballots, Clock.systemUTC());</span>
+<span class="fc" id="L28">    }</span>
+
+    /**
+     * Also takes the clock used to report whether a poll has closed.
+     *
+     * &lt;p&gt;AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+     *
+     * @param polls the shared poll repository
+     * @param ballots the ballot read boundary
+     * @param clock the current time
+     */
+    @Autowired
+<span class="fc" id="L40">    public ResultsService(PollRepository polls, RankedBallotStore ballots, Clock clock) {</span>
+<span class="fc" id="L41">        this.polls = polls;</span>
+<span class="fc" id="L42">        this.ballots = ballots;</span>
+<span class="fc" id="L43">        this.clock = clock;</span>
+<span class="fc" id="L44">    }</span>
 
     /** Validates the explicit method first, then returns 404 for an unknown poll. */
     public ResultResponse results(long pollId, String methodName) {
         CountingMethod method;
         try {
-<span class="fc" id="L32">            method = CountingMethod.parse(methodName);</span>
-<span class="fc" id="L33">        } catch (IllegalArgumentException exception) {</span>
-<span class="fc" id="L34">            throw new ResponseStatusException(</span>
-<span class="fc" id="L35">                    HttpStatus.BAD_REQUEST, exception.getMessage(), exception);</span>
-<span class="fc" id="L36">        }</span>
-<span class="fc" id="L37">        Poll poll = polls.findById(pollId).orElseThrow(() -&gt;</span>
-<span class="fc" id="L38">                new ResponseStatusException(HttpStatus.NOT_FOUND, &quot;Unknown poll_id&quot;));</span>
+<span class="fc" id="L50">            method = CountingMethod.parse(methodName);</span>
+<span class="fc" id="L51">        } catch (IllegalArgumentException exception) {</span>
+<span class="fc" id="L52">            throw new ResponseStatusException(</span>
+<span class="fc" id="L53">                    HttpStatus.BAD_REQUEST, exception.getMessage(), exception);</span>
+<span class="fc" id="L54">        }</span>
+<span class="fc" id="L55">        Poll poll = polls.findById(pollId).orElseThrow(() -&gt;</span>
+<span class="fc" id="L56">                new ResponseStatusException(HttpStatus.NOT_FOUND, &quot;Unknown poll_id&quot;));</span>
         CountResult count;
         try {
-<span class="fc" id="L41">            count = CountingAlgorithms.count(</span>
-<span class="fc" id="L42">                    poll.optionIds(), ballots.findRankings(pollId), method);</span>
-<span class="fc" id="L43">        } catch (IllegalArgumentException exception) {</span>
+<span class="fc" id="L59">            count = CountingAlgorithms.count(</span>
+<span class="fc" id="L60">                    poll.optionIds(), ballots.findRankings(pollId), method);</span>
+<span class="fc" id="L61">        } catch (IllegalArgumentException exception) {</span>
             // Corrupt persisted data is a server problem, not an invalid GET request.
-<span class="fc" id="L45">            throw new ResponseStatusException(</span>
+<span class="fc" id="L63">            throw new ResponseStatusException(</span>
                     HttpStatus.INTERNAL_SERVER_ERROR, &quot;Invalid stored ballot data&quot;, exception);
-<span class="fc" id="L47">        }</span>
-<span class="fc" id="L48">        return new ResultResponse(pollId, method.wireName(), count.winningOptionId(),</span>
-<span class="fc" id="L49">                count.counts(), count.totalBallots(), count.rounds());</span>
+<span class="fc" id="L65">        }</span>
+        // Closing-time fields AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+        // Gabriel Mieses.
+<span class="fc" id="L68">        return new ResultResponse(pollId, method.wireName(), count.winningOptionId(),</span>
+<span class="fc" id="L69">                count.counts(), count.totalBallots(), count.rounds(),</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">                poll.closingTime() == null ? null : poll.closingTime().toString(),</span>
+<span class="fc" id="L71">                poll.isClosedAt(clock.instant()));</span>
     }
 
-    /** JSON response fields are shared across all three counting methods. */
-<span class="fc" id="L53">    public record ResultResponse(</span>
+    /**
+     * JSON response fields are shared across all three counting methods. {@code closing_time}
+     * is null for a poll that never closes; {@code closed} tells clients whether the result is
+     * final.
+     */
+    public record ResultResponse(
             @JsonProperty(&quot;poll_id&quot;) long pollId,
             @JsonProperty(&quot;counting_method&quot;) String countingMethod,
             @JsonProperty(&quot;winning_option_id&quot;) Long winningOptionId,
             Map&lt;Long, Long&gt; counts,
             @JsonProperty(&quot;total_ballots&quot;) long totalBallots,
-            List&lt;CountResult.Round&gt; rounds) {}
+            List&lt;CountResult.Round&gt; rounds,
+            @JsonProperty(&quot;closing_time&quot;) String closingTime,
+            boolean closed) {
+
+        /**
+         * Takes immutable copies of the counts and rounds, so neither the code that builds a
+         * response nor the code that reads it can change the reported results afterwards.
+         *
+         * &lt;p&gt;Fix for SpotBugs EI_EXPOSE_REP / EI_EXPOSE_REP2. AI-generated with Claude
+         * (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+         */
+<span class="fc" id="L96">        public ResultResponse {</span>
+<span class="fc" id="L97">            counts = Map.copyOf(counts);</span>
+<span class="fc" id="L98">            rounds = List.copyOf(rounds);</span>
+<span class="fc" id="L99">        }</span>
+    }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

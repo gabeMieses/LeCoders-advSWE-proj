@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RegisterClientRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll</a> &gt; <span class="el_source">RegisterClientRequest.java</span></div><h1>RegisterClientRequest.java</h1><pre class="source lang-java linenums">package com.lecoders.poll;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Iterator;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * A validated {@code POST /clients} request body. The body is parsed strictly, in the same
+ * style as {@link CastBallotRequest}: it must be a JSON object whose only field is
+ * {@code client_name}, a string of 1 to {@value #MAX_NAME_LENGTH} characters after trimming.
+ *
+ * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+ *
+ * @param clientName the client's name, trimmed
+ */
+<span class="fc" id="L17">public record RegisterClientRequest(String clientName) {</span>
+
+    /** Name of the only field allowed in the request body. */
+    public static final String CLIENT_NAME = &quot;client_name&quot;;
+
+    /** Longest accepted client name, counted after leading and trailing spaces are removed. */
+    public static final int MAX_NAME_LENGTH = 100;
+
+    /**
+     * Validates a request body and extracts the client name.
+     *
+     * @param body the parsed JSON body, may be null
+     * @return the validated request
+     * @throws ResponseStatusException with status 400 if the body is not valid
+     */
+    public static RegisterClientRequest parse(JsonNode body) {
+<span class="fc bfc" id="L33" title="All 4 branches covered.">        if (body == null || !body.isObject()) {</span>
+<span class="fc" id="L34">            throw badRequest(&quot;request body must be a JSON object with &quot; + CLIENT_NAME);</span>
+        }
+<span class="fc" id="L36">        Iterator&lt;String&gt; names = body.fieldNames();</span>
+<span class="fc bfc" id="L37" title="All 2 branches covered.">        while (names.hasNext()) {</span>
+<span class="fc" id="L38">            String name = names.next();</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">            if (!CLIENT_NAME.equals(name)) {</span>
+<span class="fc" id="L40">                throw badRequest(&quot;unknown field '&quot; + name + &quot;'; expected only &quot; + CLIENT_NAME);</span>
+            }
+<span class="fc" id="L42">        }</span>
+<span class="fc" id="L43">        JsonNode node = body.get(CLIENT_NAME);</span>
+<span class="fc bfc" id="L44" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L45">            throw badRequest(CLIENT_NAME + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (!node.isTextual()) {</span>
+<span class="fc" id="L48">            throw badRequest(CLIENT_NAME + &quot; must be a string&quot;);</span>
+        }
+<span class="fc" id="L50">        String clientName = node.asText().strip();</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        if (clientName.isEmpty()) {</span>
+<span class="fc" id="L52">            throw badRequest(CLIENT_NAME + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (clientName.length() &gt; MAX_NAME_LENGTH) {</span>
+<span class="fc" id="L55">            throw badRequest(CLIENT_NAME + &quot; must be at most &quot; + MAX_NAME_LENGTH</span>
+                    + &quot; characters&quot;);
+        }
+<span class="fc" id="L58">        return new RegisterClientRequest(clientName);</span>
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+<span class="fc" id="L62">        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
