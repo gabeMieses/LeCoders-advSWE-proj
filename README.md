@@ -44,6 +44,7 @@ Roles below are taken from the git history and the per-task AI usage docs in
 | 9 | — | Results can be read **at any time**, while voting is open or after the poll closes. The response adds `closing_time` and `closed` so a client knows whether the result is final. | Lets clients show live tallies and still tell when a result is final. |
 | 10 | — | Any valid API key may **cast ballots on** and **read results of** any poll. Only `DELETE` is restricted to the key that created the poll. | Matches the proposal, which scoped ownership to deletion only. |
 | 11 | — | Results can return **500** when stored ballot data is inconsistent with the poll's options. | Inconsistent stored data is a fault in the service, not in the client's request, so `ResultsService` maps that `IllegalArgumentException` to 500 rather than 400. Not reachable through the public API in iteration 1; covered only by a mocked unit test. |
+| 12 | API keys are validated (no way to obtain one was specified) | Clients obtain keys by registering with **`POST /clients`**, which returns a unique random key per client **instance**. No keys are committed in the configuration; polls record the creating key and ballots the submitting key. | The proposal never said how a client gets a key. Registration lets any number of instances of the same client program run at once, on different machines, and be told apart by key (an iteration 2 requirement), and it keeps secrets out of the repository. |
 
 ### Not implemented yet
 
@@ -193,10 +194,11 @@ AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 
 ## API documentation
 
-The service exposes four endpoints, all of which require an `X-API-Key` header:
+The service exposes five endpoints. Each client program instance first registers with `POST /clients` to get its own API key, then sends it in the `X-API-Key` header on every poll endpoint:
 
 | Method | Path | What it does | Auth |
 |---|---|---|---|
+| `POST` | `/clients` | Registers a client program instance from a `client_name` and returns its `client_id` and a new random `api_key`. Each instance gets its own key, even when several register with the same name | None: this is how a client gets a key |
 | `POST` | `/polls` | Creates a poll from a question, at least 2 distinct options, a counting method and an optional `closing_time`; returns the `poll_id`, zero-based `option_ids` and `closing_time` | Any configured API key; that key becomes the poll's owner |
 | `POST` | `/polls/{pollId}/ballots` | Records one voter's ranked option ids on a poll, at most one ballot per `voter_id` per poll, and only before the poll's closing time | Any configured API key, including keys that did not create the poll |
 | `GET` | `/polls/{pollId}/results` | Counts the poll's ballots by `plurality`, `ranked_choice` or `borda` (required query parameter) and returns the winner, per-option scores, ranked-choice rounds and whether the poll has closed | Any configured API key |
@@ -233,7 +235,7 @@ mvn test     # tests plus the coverage report
 mvn verify   # tests, then Checkstyle and the branch-coverage gate
 ```
 
-The suite has **279 tests**. The main test classes are:
+The suite has **357 tests**. The test classes are:
 
 | Test class | Tests | What it covers |
 |---|---|---|
@@ -255,6 +257,11 @@ The suite has **279 tests**. The main test classes are:
 | `results/CountingMethodTest` | 13 | Partitions of the `counting_method` wire value: the three exact valid names, and missing, empty, wrong-case, whitespace-padded and unknown values |
 | `results/ResultsControllerPartitionsTest` | 18 | `GET /polls/{pollId}/results` input partitions through Spring MVC with the real service and repositories (no test doubles): ten invalid `counting_method` values on an existing poll (400), non-numeric and overflowing poll ids (400), and representable but unknown poll ids (404) |
 | `results/ResultsIntegrationTest` | 5 | Internal integration of the real in-memory repositories, ballot store and `ResultsService` (no test doubles): reuses the hand-calculated elections from `ResultsTestFixtures` that the unit tests check, and checks deletion, isolation between polls, and that new ballots do not change earlier results |
+| `client/RegisterClientRequestTest` | 28 | Unit tests of `RegisterClientRequest.parse`, grouped with `@Nested` classes by input (body, `client_name`): non-object bodies, unknown fields, missing/`null`/blank/non-string names, trimming, non-ASCII names, and the length boundaries 1, 100, 101 and 100-only-after-trimming |
+| `client/ClientRepositoryTest` | 11 | Class tests of `ClientRepository`: increasing ids, random UUID keys, the same name registered twice as two instances, exact and case-sensitive key lookup, null/blank/unknown keys, and 500 concurrent registrations all getting unique ids and keys |
+| `client/ApiKeyValidatorTest` | 11 | Class tests of `ApiKeyValidator` with a real `ClientRepository`: registered keys (including ones registered after the validator was built), pre-configured keys alongside them, and missing, blank, never-issued and old demo keys rejected with 401 |
+| `client/ClientRegistrationControllerTest` | 22 | `POST /clients` over MockMvc: 201 with id, trimmed name and UUID key, two instances with the same name, a stray `X-API-Key` ignored, 100/101-character names, every invalid body (nothing stored), malformed or missing JSON (400), no content type (415), `GET`/`DELETE` (405) |
+| `client/RegisteredClientFlowTest` | 6 | Internal integration of registration with every poll endpoint in the full application **with no pre-configured keys**: create, vote, results and delete with registered keys; instances of the same program told apart (only the creator deletes); ballots record the submitting instance; never-issued keys rejected on every endpoint; the committed `application.properties` contains no API keys |
 
 `support/MutableClock` is the shared test double for time: a `Clock` that tests set and advance
 by hand, so closing-time boundaries are checked to the millisecond without sleeping.
@@ -263,11 +270,12 @@ by hand, so closing-time boundaries are checked to the millisecond without sleep
 
 - **Tool:** Postman (collection format v2.1)
 - **Collection:** `postman/LeCoders-poll-service.postman_collection.json`
-- **Environment:** `postman/local.postman_environment.json`, which sets `baseUrl` to
-  `http://localhost:8080` and `apiKey`/`otherApiKey` to the two demo keys in
-  `src/main/resources/application.properties`
-- **Coverage:** one folder per endpoint, plus folder 5 for closing times — 82 requests and
-  156 assertions covering each success path and every misuse case documented in
+- **Environment:** `postman/local.postman_environment.json`, which only sets `baseUrl` to
+  `http://localhost:8080`. Folder 0 registers two client instances with `POST /clients` and
+  stores their keys in the `apiKey` and `otherApiKey` collection variables, so the collection
+  needs no pre-configured keys and runs against any instance of the service
+- **Coverage:** folder 0 for client registration, one folder per poll endpoint, and folder 5
+  for closing times — 97 requests and 182 assertions covering each success path and every misuse case documented in
   [docs/API.md](docs/API.md). Folder 5 creates a poll that closes 3 seconds later and waits for
   it to close, so a full run takes about 5 seconds
 - **How to run:** start the service with `mvn spring-boot:run`, then either import both
@@ -308,14 +316,14 @@ run of the full build.
 | CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
 These were produced by the most recent local run of `mvn clean verify` followed by the
-Newman command above (5 December 2026, on `main` after PR #59), which reported:
+Newman command above (5 December 2026, with client registration added on top of PR #59), which reported:
 
-- **279 tests, 0 failures** and `BUILD SUCCESS`
+- **357 tests, 0 failures** and `BUILD SUCCESS`
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
-- **Branch coverage 141 of 144 = 97.92%**, against the 80% gate in `pom.xml`
-  (lines 274/276 = 99.28%, instructions 1389/1396 = 99.50%)
-- **82 Postman requests, 156 assertions, 0 failures**
+- **Branch coverage 168 of 172 = 97.67%**, against the 80% gate in `pom.xml`
+  (lines 320/323 = 99.07%, instructions 1612/1620 = 99.51%)
+- **97 Postman requests, 182 assertions, 0 failures**
 
 Open `reports/jacoco/index.html` in a browser for the per-class breakdown. CI produces the
 same reports on every pull request (download `ci-reports` from the run).

@@ -3,32 +3,62 @@
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Configurable shared key check; no hard-coded production keys.
+ * Shared API key check used by every poll endpoint.
+ *
+ * &lt;p&gt;A key is accepted if a client received it from {@code POST /clients}. Keys may also be
+ * pre-configured through the optional {@code poll.api-keys} property (environment variable
+ * {@code POLL_API_KEYS}); the committed production configuration sets none, and the test
+ * configuration uses it for fixed test keys. Missing, blank and unknown keys are rejected.
  *
  * &lt;p&gt;AI-generated with OpenAI Codex; integration tested by Haoran (@lek1ma).
+ * Registered-client keys AI-generated with Claude (Anthropic); reviewed by Aliasgar
+ * Sakarwala (as8199).
  */
 @Component
 public class ApiKeyValidator {
-    private final Set&lt;String&gt; allowed;
+    private final Set&lt;String&gt; configured;
+    private final ClientRepository clients;
 
-    /** Configure poll.api-keys (environment POLL_API_KEYS) as comma-separated client keys. */
-<span class="fc" id="L21">    public ApiKeyValidator(@Value(&quot;${poll.api-keys:}&quot;) String keys) {</span>
-<span class="fc" id="L22">        allowed = Arrays.stream(keys.split(&quot;,&quot;)).map(String::trim)</span>
-<span class="fc bfc" id="L23" title="All 2 branches covered.">                .filter(key -&gt; !key.isEmpty()).collect(Collectors.toUnmodifiableSet());</span>
-<span class="fc" id="L24">    }</span>
+    /**
+     * Creates a validator that only knows pre-configured keys (no registered clients).
+     *
+     * @param keys comma-separated keys; blank entries are ignored
+     */
+    public ApiKeyValidator(String keys) {
+<span class="fc" id="L35">        this(keys, new ClientRepository());</span>
+<span class="fc" id="L36">    }</span>
 
-    /** Fails closed when no keys are configured; any registered client can read results. */
+    /**
+     * Creates the validator Spring uses.
+     *
+     * @param keys comma-separated pre-configured keys from {@code poll.api-keys}; may be empty
+     * @param clients repository of registered clients, checked on every request
+     */
+    @Autowired
+<span class="fc" id="L45">    public ApiKeyValidator(@Value(&quot;${poll.api-keys:}&quot;) String keys, ClientRepository clients) {</span>
+<span class="fc" id="L46">        configured = Arrays.stream(keys.split(&quot;,&quot;)).map(String::trim)</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">                .filter(key -&gt; !key.isEmpty()).collect(Collectors.toUnmodifiableSet());</span>
+<span class="fc" id="L48">        this.clients = clients;</span>
+<span class="fc" id="L49">    }</span>
+
+    /**
+     * Rejects the request unless the key was issued by registration or is pre-configured.
+     *
+     * @param key the {@code X-API-Key} header value, may be null
+     * @throws ResponseStatusException with status 401 for a missing, blank or unknown key
+     */
     public void requireValid(String key) {
-<span class="fc bfc" id="L28" title="All 4 branches covered.">        if (key == null || !allowed.contains(key)) {</span>
-<span class="fc" id="L29">            throw new ResponseStatusException(</span>
+<span class="fc bfc" id="L58" title="All 6 branches covered.">        if (key == null || !(configured.contains(key) || clients.existsByApiKey(key))) {</span>
+<span class="fc" id="L59">            throw new ResponseStatusException(</span>
                     HttpStatus.UNAUTHORIZED, &quot;Invalid or missing API key&quot;);
         }
-<span class="fc" id="L32">    }</span>
+<span class="fc" id="L62">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

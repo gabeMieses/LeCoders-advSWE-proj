@@ -144,10 +144,11 @@ public class PollController {
         }
 <span class="fc" id="L145">        CastBallotRequest request = CastBallotRequest.parse(body, poll.options().size());</span>
 <span class="fc" id="L146">        Ballot ballot = ballots.saveIfFirstVote(</span>
-<span class="fc" id="L147">                        new Ballot(null, pollId, request.voterId(), request.rankedOptionIds()))</span>
-<span class="fc" id="L148">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
-<span class="fc" id="L149">                        &quot;voter &quot; + request.voterId() + &quot; has already voted on this poll&quot;));</span>
-<span class="fc" id="L150">        return Map.of(&quot;ballot_id&quot;, ballot.id());</span>
+<span class="fc" id="L147">                        new Ballot(null, pollId, request.voterId(), request.rankedOptionIds(),</span>
+                                apiKey))
+<span class="fc" id="L149">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
+<span class="fc" id="L150">                        &quot;voter &quot; + request.voterId() + &quot; has already voted on this poll&quot;));</span>
+<span class="fc" id="L151">        return Map.of(&quot;ballot_id&quot;, ballot.id());</span>
     }
 
     /**
@@ -165,19 +166,19 @@ public class PollController {
     public Map&lt;String, Object&gt; deletePoll(
             @RequestHeader(value = &quot;X-API-Key&quot;, required = false) String apiKey,
             @PathVariable long pollId) {
-<span class="fc" id="L168">        apiKeys.requireValid(apiKey);</span>
-<span class="fc" id="L169">        Poll poll = polls.findById(pollId)</span>
-<span class="fc" id="L170">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
+<span class="fc" id="L169">        apiKeys.requireValid(apiKey);</span>
+<span class="fc" id="L170">        Poll poll = polls.findById(pollId)</span>
+<span class="fc" id="L171">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
                         &quot;unknown poll_id &quot; + pollId));
-<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (!poll.apiKey().equals(apiKey)) {</span>
-<span class="fc" id="L173">            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">        if (!poll.apiKey().equals(apiKey)) {</span>
+<span class="fc" id="L174">            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,</span>
                     &quot;only the client program that created the poll may delete it&quot;);
         }
         // Remove the poll first so new ballots are rejected with 404 while its ballots
         // are being cleared.
-<span class="fc" id="L178">        polls.deleteById(pollId);</span>
-<span class="fc" id="L179">        int ballotsDeleted = ballots.deleteByPollId(pollId);</span>
-<span class="fc" id="L180">        return Map.of(&quot;poll_id&quot;, pollId, &quot;ballots_deleted&quot;, ballotsDeleted);</span>
+<span class="fc" id="L179">        polls.deleteById(pollId);</span>
+<span class="fc" id="L180">        int ballotsDeleted = ballots.deleteByPollId(pollId);</span>
+<span class="fc" id="L181">        return Map.of(&quot;poll_id&quot;, pollId, &quot;ballots_deleted&quot;, ballotsDeleted);</span>
     }
 
     /**
@@ -191,9 +192,9 @@ public class PollController {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public void handleUnreadableBody(HttpServletResponse response) throws IOException {
-<span class="fc" id="L194">        response.sendError(HttpStatus.BAD_REQUEST.value(),</span>
+<span class="fc" id="L195">        response.sendError(HttpStatus.BAD_REQUEST.value(),</span>
                 &quot;request body is missing or is not valid JSON&quot;);
-<span class="fc" id="L196">    }</span>
+<span class="fc" id="L197">    }</span>
 
     /**
      * Reads an optional closing time. It must be an ISO-8601 timestamp with a time zone or
@@ -205,25 +206,25 @@ public class PollController {
      * @return the closing time, or null for a poll that never closes
      */
     private Instant parseClosingTime(String value) {
-<span class="fc bfc" id="L208" title="All 2 branches covered.">        if (value == null) {</span>
-<span class="fc" id="L209">            return null;</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc" id="L210">            return null;</span>
         }
         Instant closingTime;
         try {
-<span class="fc" id="L213">            closingTime = OffsetDateTime.parse(value).toInstant();</span>
-<span class="fc" id="L214">        } catch (DateTimeParseException e) {</span>
-<span class="fc" id="L215">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, &quot;closing_time must be an &quot;</span>
+<span class="fc" id="L214">            closingTime = OffsetDateTime.parse(value).toInstant();</span>
+<span class="fc" id="L215">        } catch (DateTimeParseException e) {</span>
+<span class="fc" id="L216">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, &quot;closing_time must be an &quot;</span>
                     + &quot;ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z&quot;, e);
-<span class="fc" id="L217">        }</span>
-<span class="fc bfc" id="L218" title="All 2 branches covered.">        if (!closingTime.isAfter(clock.instant())) {</span>
-<span class="fc" id="L219">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
+<span class="fc" id="L218">        }</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        if (!closingTime.isAfter(clock.instant())) {</span>
+<span class="fc" id="L220">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
                     &quot;closing_time must be in the future&quot;);
         }
-<span class="fc" id="L222">        return closingTime;</span>
+<span class="fc" id="L223">        return closingTime;</span>
     }
 
     private static boolean isBlank(String value) {
-<span class="fc bfc" id="L226" title="All 4 branches covered.">        return value == null || value.isBlank();</span>
+<span class="fc bfc" id="L227" title="All 4 branches covered.">        return value == null || value.isBlank();</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

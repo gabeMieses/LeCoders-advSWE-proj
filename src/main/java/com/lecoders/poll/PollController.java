@@ -144,7 +144,8 @@ public class PollController {
         }
         CastBallotRequest request = CastBallotRequest.parse(body, poll.options().size());
         Ballot ballot = ballots.saveIfFirstVote(
-                        new Ballot(null, pollId, request.voterId(), request.rankedOptionIds()))
+                        new Ballot(null, pollId, request.voterId(), request.rankedOptionIds(),
+                                apiKey))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "voter " + request.voterId() + " has already voted on this poll"));
         return Map.of("ballot_id", ballot.id());

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.lecoders.poll.ApiKeyValidator;
 import com.lecoders.poll.BallotRepository;
+import com.lecoders.poll.ClientRepository;
 import com.lecoders.poll.PollController;
 import com.lecoders.poll.PollRepository;
 import com.lecoders.poll.support.MockApiKeys;
@@ -45,7 +46,7 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 @WebMvcTest(PollController.class)
 @Import({PollRepository.class, BallotRepository.class, ApiKeyValidator.class,
-        MutableClock.Config.class})
+        MutableClock.Config.class, ClientRepository.class})
 class ClosingTimeControllerTest {
 
     private static final Instant NOW = MutableClock.START;

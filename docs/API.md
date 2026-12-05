@@ -1,5 +1,9 @@
 # API documentation — LeCoders poll-service
 
+<!-- Client registration documentation (Authentication, 0. Register a client, the API_KEY and
+     OTHER_API_KEY variables in the examples, the registration call-order rule and misuse
+     example 15) AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
+
 <!-- Closing-time documentation (closing_time on create, closed polls on cast, closing_time and
      closed in results, call-order rule 7, misuse examples 13 and 14, and the closing_time and
      closed fields in every example response) AI-generated with Claude Code (Opus 5.5);
@@ -15,13 +19,15 @@ see [Development](../README.md#development) in the README; the base URL is then
 ## Contents
 
 - [Authentication](#authentication)
-  - [Where valid keys are configured](#where-valid-keys-are-configured)
-  - [Adding a key](#adding-a-key)
+  - [Getting a key: register the client instance](#getting-a-key-register-the-client-instance)
+  - [How the service tells client instances apart](#how-the-service-tells-client-instances-apart)
+  - [Pre-configured keys (optional)](#pre-configured-keys-optional)
   - [Missing or invalid keys](#missing-or-invalid-keys)
   - [Which endpoints require a key, and what ownership means](#which-endpoints-require-a-key-and-what-ownership-means)
 - [Error format](#error-format)
   - [Where `message` comes from](#where-message-comes-from)
 - [API reference](#api-reference)
+  - [0. Register a client](#0-register-a-client) — `POST /clients`
   - [1. Create a poll](#1-create-a-poll) — `POST /polls`
   - [2. Cast a ballot](#2-cast-a-ballot) — `POST /polls/{pollId}/ballots`
   - [3. Get results](#3-get-results) — `GET /polls/{pollId}/results`
@@ -48,69 +54,97 @@ see [Development](../README.md#development) in the README; the base URL is then
   - [12. The wrong HTTP method — `405`](#12-the-wrong-http-method--405)
   - [13. Voting after the poll has closed — `400`](#13-voting-after-the-poll-has-closed--400)
   - [14. A closing time in the past, or without a time zone — `400`](#14-a-closing-time-in-the-past-or-without-a-time-zone--400)
+  - [15. Registering without a usable `client_name` — `400`](#15-registering-without-a-usable-client_name--400)
 
 ---
 
 ## Authentication
 
-Every endpoint is authenticated with an API key sent in the **`X-API-Key`** request
-header. The key identifies the **client program** calling the service, not a person.
-Who is voting is a separate, client-supplied value: the `voter_id` field in a ballot body.
-Two different people voting through the same client program send the same `X-API-Key`
-but different `voter_id`s.
+Every poll endpoint is authenticated with an API key sent in the **`X-API-Key`** request
+header. The key identifies one **client program instance**, not a person. Who is voting is a
+separate, client-supplied value: the `voter_id` field in a ballot body. Two different people
+voting through the same client instance send the same `X-API-Key` but different `voter_id`s.
 
-### Where valid keys are configured
+### Getting a key: register the client instance
 
-Accepted keys come from the **`poll.api-keys`** property, a comma-separated list, defined in
-`src/main/resources/application.properties`:
-
-```properties
-poll.api-keys=demo-key-1,demo-key-2
-```
-
-`ApiKeyValidator` splits that value on commas, trims each entry and drops empty ones.
-Tests use their own list in `src/test/resources/application.properties`
-(`test-key-client-a,test-key-client-b`), which must stay in sync with
-`src/test/java/com/lecoders/poll/support/MockApiKeys.java`.
-
-### Adding a key
-
-Either add it to the list in `application.properties`, or override the whole list at run
-time without editing the file:
+A client gets its key by calling [`POST /clients`](#0-register-a-client), which needs no key:
 
 ```bash
-POLL_API_KEYS=key-for-team-a,key-for-team-b mvn spring-boot:run
-# or
-java -Dpoll.api-keys=key-for-team-a,key-for-team-b -jar target/poll-service-0.1.0.jar
+curl -s -X POST http://localhost:8080/clients \
+  -H 'Content-Type: application/json' \
+  -d '{"client_name":"Election Simulator"}'
 ```
 
-The override **replaces** the list in the properties file rather than adding to it: started
-with `POLL_API_KEYS=env-key-only`, the service accepts `env-key-only` and rejects
-`demo-key-1` with 401.
+```json
+{"client_id":1,"client_name":"Election Simulator","api_key":"3f0c9c3e-8d4b-4a51-9a2e-6a1f0b7d2c55"}
+```
+
+The client keeps `api_key` and sends it on every later request. Keys are random UUIDs from a
+cryptographically strong generator, so they cannot be guessed, and they are returned only
+once: there is no endpoint that lists clients or keys. Keys are kept in memory, so they are
+forgotten when the service restarts (like polls and ballots) and clients must register again.
+
+To copy a key into a shell variable for the examples in this document:
+
+```bash
+API_KEY=$(curl -s -X POST http://localhost:8080/clients -H 'Content-Type: application/json' \
+  -d '{"client_name":"Docs client A"}' | jq -r .api_key)
+OTHER_API_KEY=$(curl -s -X POST http://localhost:8080/clients -H 'Content-Type: application/json' \
+  -d '{"client_name":"Docs client B"}' | jq -r .api_key)
+```
+
+### How the service tells client instances apart
+
+Every instance of every client program registers separately, so **two instances of the same
+program, on the same or different machines, get different keys**, even if they register with
+the same `client_name`. The service uses the key to track what each instance did:
+
+- **Every request** is attributed to the instance whose key it carries.
+- **Polls** store the key that created them. Only that instance may delete the poll.
+- **Ballots** store the key of the instance that submitted them, next to the human
+  `voter_id`.
+- Any registered instance may vote on and read the results of any poll, so one instance can
+  create a poll and others, anywhere, can take part in it.
+
+### Pre-configured keys (optional)
+
+No keys are committed in `src/main/resources/application.properties`. An operator may still
+pre-configure fixed keys at start-up through the `POLL_API_KEYS` environment variable
+(property `poll.api-keys`, a comma-separated list; entries are trimmed and blank ones
+ignored). They are accepted **in addition to** registered keys:
+
+```bash
+POLL_API_KEYS=ops-key-1,ops-key-2 mvn spring-boot:run
+```
+
+The tests use this to get fixed keys (`src/test/resources/application.properties`, matching
+`src/test/java/com/lecoders/poll/support/MockApiKeys.java`).
 
 ### Missing or invalid keys
 
-The check is exact string matching against the configured list, and it **fails closed**:
+The check is exact string matching, and it **fails closed**:
 
 | Request | Result |
 |---|---|
 | No `X-API-Key` header | 401 |
-| `X-API-Key` that is not in the configured list | 401 |
-| `X-API-Key` that is only whitespace | 401 |
-| Any key at all, when `poll.api-keys` is empty or unset | 401 — no client can do anything |
+| `X-API-Key` that was never issued by `POST /clients` and is not pre-configured | 401 |
+| `X-API-Key` that is only whitespace, or a real key with extra spaces or different letter case | 401 |
+| A key issued before the service restarted | 401: register again |
 
 ### Which endpoints require a key, and what ownership means
 
-All four do: `POST /polls`, `POST /polls/{pollId}/ballots`,
-`GET /polls/{pollId}/results` and `DELETE /polls/{pollId}`.
+All poll endpoints do: `POST /polls`, `POST /polls/{pollId}/ballots`,
+`GET /polls/{pollId}/results` and `DELETE /polls/{pollId}`. Only `POST /clients` does not
+(an `X-API-Key` sent to it is ignored).
 
 The key that creates a poll **owns** it, and that ownership only restricts deletion:
 
 | Action | Who may do it |
 |---|---|
-| Create a poll | any configured key |
-| Cast a ballot on a poll | any configured key, including keys that did not create the poll |
-| Read a poll's results | any configured key |
+| Register a client instance | anyone; no key needed |
+| Create a poll | any registered key |
+| Cast a ballot on a poll | any registered key, including keys that did not create the poll |
+| Read a poll's results | any registered key |
 | Delete a poll | **only the key that created it**; any other valid key gets 401 |
 
 The key check runs **before** anything else, so an invalid key never reveals whether a poll
@@ -164,9 +198,73 @@ Two cautions when reading `message`:
 
 Base URL for a locally started service: `http://localhost:8080`.
 
-Examples below use `demo-key-1` and `demo-key-2`, the defaults in
-`application.properties`. The ids in the responses are real output from a local run;
-your ids will differ because they are assigned sequentially from `1` on each start.
+Examples below send `$API_KEY` and `$OTHER_API_KEY`: two keys from `POST /clients` (see
+[Getting a key](#getting-a-key-register-the-client-instance) for the two commands that set
+them). The ids in the responses are real output from a local run; your ids will differ
+because they are assigned sequentially from `1` on each start, and every key is random.
+
+---
+
+### 0. Register a client
+
+`POST /clients`
+
+Registers one client program instance and gives it its own API key. Call it once when the
+instance starts, then send the returned `api_key` as `X-API-Key` on every other request.
+
+**Headers**
+
+| Header | Required | Value |
+|---|---|---|
+| `X-API-Key` | no | Not needed; ignored if sent |
+| `Content-Type` | yes | `application/json` (415 without it) |
+
+**Path and query parameters:** none.
+
+**Request body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `client_name` | string | yes | A name for the client program, e.g. `"Election Simulator"`. Must be a JSON string (`42` or `true` is rejected). Leading and trailing whitespace is removed; after that it must be 1 to 100 characters. Names do **not** have to be unique |
+
+The body must be a JSON object containing **only** `client_name`. Any other field, including a
+differently spelled one such as `clientName`, is rejected with
+`400 unknown field '<name>'; expected only client_name`.
+
+**Example request**
+
+```bash
+curl -s -X POST http://localhost:8080/clients \
+  -H 'Content-Type: application/json' \
+  -d '{"client_name":"  Election Simulator  "}'
+```
+
+**Example success response** — `201 Created`
+
+```json
+{"client_id":1,"client_name":"Election Simulator","api_key":"3f0c9c3e-8d4b-4a51-9a2e-6a1f0b7d2c55"}
+```
+
+| Field | Meaning |
+|---|---|
+| `client_id` | The instance's id, assigned in registration order from `1` |
+| `client_name` | The name as stored, with surrounding whitespace removed |
+| `api_key` | The instance's secret key, a random UUID. Returned only in this response |
+
+**Side effects**
+
+- Stores one client with a new id, its name and a new random key. Registering the same name
+  again stores a **second, separate** client with a different id and key.
+- A rejected request stores nothing.
+
+**Status codes**
+
+| Code | When |
+|---|---|
+| 201 | Client registered |
+| 400 | The body is missing, not parseable JSON, or not a JSON object; it has a field other than `client_name`; `client_name` is missing, `null`, not a string, blank, or longer than 100 characters after trimming |
+| 405 | Another method used on `/clients`, for example `GET` (clients and keys cannot be listed) |
+| 415 | Body sent without `Content-Type: application/json` |
 
 ---
 
@@ -181,7 +279,7 @@ for every later call.
 
 | Header | Required | Value |
 |---|---|---|
-| `X-API-Key` | yes | A configured API key |
+| `X-API-Key` | yes | Any registered key; it becomes the poll's owner |
 | `Content-Type` | yes | `application/json` (415 without it) |
 
 **Path and query parameters:** none.
@@ -205,7 +303,7 @@ client's.
 
 ```bash
 curl -s -X POST http://localhost:8080/polls \
-  -H 'X-API-Key: demo-key-1' \
+  -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"What should we eat for the team lunch?","options":["Tacos","Pizza","Sushi"],"counting_method":"plurality"}'
 ```
@@ -224,7 +322,7 @@ never closes. With a closing time:
 
 ```bash
 curl -s -X POST http://localhost:8080/polls \
-  -H 'X-API-Key: demo-key-1' \
+  -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"Q?","options":["A","B"],"counting_method":"borda","closing_time":"2030-06-01T20:00:00+02:00"}'
 ```
@@ -245,7 +343,7 @@ curl -s -X POST http://localhost:8080/polls \
 |---|---|
 | 201 | Poll created |
 | 400 | `question` missing or blank; `options` missing, fewer than 2 entries, containing a blank or `null` entry, or containing duplicates; `counting_method` missing, blank or not one of the three supported values; `closing_time` not an ISO-8601 timestamp with a time zone (`closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z`), or not in the future (`closing_time must be in the future`); or the body is not parseable JSON |
-| 401 | `X-API-Key` missing, whitespace-only or not in the configured list |
+| 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured) |
 | 405 | Another method used on `/polls`, for example `GET` |
 | 415 | Body sent without `Content-Type: application/json` |
 
@@ -262,7 +360,7 @@ not have to list every option.
 
 | Header | Required | Value |
 |---|---|---|
-| `X-API-Key` | yes | Any configured key; it does not have to be the poll's creator |
+| `X-API-Key` | yes | Any registered key; it does not have to be the poll's creator |
 | `Content-Type` | yes | `application/json` (415 without it) |
 
 **Path and query parameters**
@@ -287,7 +385,7 @@ with `400 unknown field '<name>'; expected only voter_id and ranked_option_ids`.
 
 ```bash
 curl -s -X POST http://localhost:8080/polls/4/ballots \
-  -H 'X-API-Key: demo-key-1' \
+  -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"voter_id":"alice","ranked_option_ids":[0,1,2]}'
 ```
@@ -317,7 +415,7 @@ closing time accept ballots for as long as they exist.
 |---|---|
 | 201 | Ballot stored |
 | 400 | `pollId` is not a number; the poll has closed (its `closing_time` is now or earlier); the body is missing, not parseable JSON, or not a JSON object; the body has a field other than `voter_id` and `ranked_option_ids`; `voter_id` missing, blank, not a string, or longer than 100 characters after trimming; `ranked_option_ids` missing, empty or not an array; any entry `null`, not a whole number, negative, or `>=` the poll's option count; an option id listed twice; this `voter_id` already voted on this poll |
-| 401 | `X-API-Key` missing, whitespace-only or not in the configured list |
+| 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured) |
 | 404 | No poll has this `pollId`, including a poll that was deleted |
 | 405 | Another method used on the ballots path, for example `DELETE` |
 | 415 | Body sent without `Content-Type: application/json` |
@@ -336,7 +434,7 @@ after the poll has closed; the `closed` field says which.
 
 | Header | Required | Value |
 |---|---|---|
-| `X-API-Key` | yes | Any configured key; it does not have to be the poll's creator |
+| `X-API-Key` | yes | Any registered key; it does not have to be the poll's creator |
 
 **Path and query parameters**
 
@@ -354,7 +452,7 @@ how ballots are counted.
 
 ```bash
 curl -s -X GET 'http://localhost:8080/polls/4/results?counting_method=borda' \
-  -H 'X-API-Key: demo-key-1'
+  -H "X-API-Key: $API_KEY"
 ```
 
 **Example success response** — `200 OK`
@@ -432,7 +530,7 @@ error:
 |---|---|
 | 200 | Results computed, including for a poll with no ballots |
 | 400 | `counting_method` missing, empty or not one of the three supported values (checked first, so this wins even when the poll does not exist); or `pollId` is not a number |
-| 401 | `X-API-Key` missing, whitespace-only or not in the configured list |
+| 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured) |
 | 404 | No poll has this `pollId`, including a poll that was deleted |
 | 405 | Another method used on the results path, for example `POST` |
 | 500 | Stored ballot data is inconsistent with the poll's options. Not reachable through the public API in iteration 1, because cast ballot validates every ranking; covered by a mocked unit test |
@@ -464,7 +562,7 @@ may delete it.
 
 ```bash
 curl -s -X DELETE http://localhost:8080/polls/4 \
-  -H 'X-API-Key: demo-key-1'
+  -H "X-API-Key: $API_KEY"
 ```
 
 **Example success response** — `200 OK`
@@ -489,13 +587,17 @@ curl -s -X DELETE http://localhost:8080/polls/4 \
 |---|---|
 | 200 | Poll and its ballots deleted |
 | 400 | `pollId` is not a number |
-| 401 | `X-API-Key` missing, whitespace-only or not in the configured list, **or** a valid key that did not create this poll |
+| 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured), **or** a valid key that did not create this poll |
 | 404 | No poll has this `pollId`, including one already deleted |
 | 405 | Another method used on this path, for example `PUT` |
 
 ---
 
 ## Call order rules
+
+**Register before anything else.** Each client instance calls `POST /clients` once and keeps
+the `api_key`; every rule below assumes requests carry a registered key. A key stops working
+when the service restarts, so register again after a restart.
 
 1. **Create the poll first.** `POST /polls` is the only call that needs no existing poll, and
    its response is the only place a client learns the `poll_id` and `option_ids`.
@@ -530,6 +632,9 @@ curl -s -X DELETE http://localhost:8080/polls/4 \
 
 ## Example usage scenarios
 
+Both scenarios start after registering two client instances, which sets `$API_KEY` and
+`$OTHER_API_KEY` (see [Getting a key](#getting-a-key-register-the-client-instance)).
+
 Both scenarios are real runs against a locally started service; the responses are copied
 from that run.
 
@@ -539,7 +644,7 @@ from that run.
 
 ```bash
 curl -s -X POST http://localhost:8080/polls \
-  -H 'X-API-Key: demo-key-1' -H 'Content-Type: application/json' \
+  -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{"question":"What should we eat for the team lunch?","options":["Tacos","Pizza","Sushi"],"counting_method":"plurality"}'
 ```
 
@@ -558,7 +663,7 @@ for b in '{"voter_id":"alice","ranked_option_ids":[0,1,2]}' \
          '{"voter_id":"dave","ranked_option_ids":[2,1,0]}' \
          '{"voter_id":"erin","ranked_option_ids":[1,0,2]}'; do
   curl -s -X POST http://localhost:8080/polls/4/ballots \
-    -H 'X-API-Key: demo-key-1' -H 'Content-Type: application/json' -d "$b"
+    -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' -d "$b"
   echo
 done
 ```
@@ -574,9 +679,9 @@ done
 **Step 3. Read results under each method.**
 
 ```bash
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/4/results?counting_method=plurality'
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/4/results?counting_method=borda'
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/4/results?counting_method=ranked_choice'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/4/results?counting_method=plurality'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/4/results?counting_method=borda'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/4/results?counting_method=ranked_choice'
 ```
 
 ```json
@@ -593,7 +698,7 @@ needs just one round, because 3 of 5 active ballots is already more than half, s
 **Step 4. Delete the poll.**
 
 ```bash
-curl -s -X DELETE http://localhost:8080/polls/4 -H 'X-API-Key: demo-key-1'
+curl -s -X DELETE http://localhost:8080/polls/4 -H "X-API-Key: $API_KEY"
 ```
 
 ```json
@@ -614,7 +719,7 @@ curl -s -X DELETE http://localhost:8080/polls/4 -H 'X-API-Key: demo-key-1'
 
 ```bash
 curl -s -X POST http://localhost:8080/polls \
-  -H 'X-API-Key: demo-key-1' -H 'Content-Type: application/json' \
+  -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{"question":"Which office snack should we stock?","options":["Chips","Fruit","Cookies"],"counting_method":"ranked_choice"}'
 ```
 
@@ -629,7 +734,7 @@ for b in '{"voter_id":"v1","ranked_option_ids":[0,1]}' \
          '{"voter_id":"v4","ranked_option_ids":[1]}' \
          '{"voter_id":"v5","ranked_option_ids":[2,1]}'; do
   curl -s -X POST http://localhost:8080/polls/5/ballots \
-    -H 'X-API-Key: demo-key-1' -H 'Content-Type: application/json' -d "$b"
+    -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' -d "$b"
   echo
 done
 ```
@@ -639,7 +744,7 @@ Each returned `201` (`ballot_id` 6 through 10).
 **Step 3. Read the ranked-choice result.**
 
 ```bash
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/5/results?counting_method=ranked_choice'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/5/results?counting_method=ranked_choice'
 ```
 
 ```json
@@ -654,7 +759,7 @@ more than half — so Fruit wins. Note the top-level `counts` shows only `0` and
 **Step 4. Compare with plurality on the same ballots.**
 
 ```bash
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/5/results?counting_method=plurality'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/5/results?counting_method=plurality'
 ```
 
 ```json
@@ -697,13 +802,14 @@ curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: not-a-real-key' \
 {"timestamp":"2026-10-27T01:35:55.754+00:00","status":401,"error":"Unauthorized","message":"Invalid or missing API key","path":"/polls"}
 ```
 
-**Why:** keys must match an entry in `poll.api-keys` exactly. A whitespace-only key fails the
-same way.
+**Why:** a key must be one that `POST /clients` issued (or a pre-configured one), matched
+exactly. A whitespace-only key fails the same way, and so does a key issued before the
+service restarted.
 
 ### 3. A poll with fewer than two options — `400`
 
 ```bash
-curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"Q?","options":["Only one"],"counting_method":"plurality"}'
 ```
@@ -722,7 +828,7 @@ Poll `8` has two options (ids `0`, `1`); a separate poll has five (ids `0`–`4`
 to poll `8`:
 
 ```bash
-curl -s -X POST http://localhost:8080/polls/8/ballots -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls/8/ballots -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"voter_id":"v1","ranked_option_ids":[4]}'
 ```
@@ -739,7 +845,7 @@ polls, would be accepted as a vote for this poll's second option.
 ### 5. The same option ranked twice — `400`
 
 ```bash
-curl -s -X POST http://localhost:8080/polls/8/ballots -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls/8/ballots -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"voter_id":"v1","ranked_option_ids":[0,1,0]}'
 ```
@@ -755,10 +861,10 @@ third is contradictory, and would let a single ballot count twice under Borda.
 
 ```bash
 # first ballot succeeds
-curl -s -X POST http://localhost:8080/polls/8/ballots -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls/8/ballots -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' -d '{"voter_id":"dup","ranked_option_ids":[0]}'
 # second ballot from the same voter on the same poll
-curl -s -X POST http://localhost:8080/polls/8/ballots -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls/8/ballots -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' -d '{"voter_id":"dup","ranked_option_ids":[1]}'
 ```
 
@@ -775,7 +881,7 @@ one person cannot vote twice. The same `voter_id` *can* vote on a different poll
 On create:
 
 ```bash
-curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"Q?","options":["A","B"],"counting_method":"approval"}'
 ```
@@ -783,9 +889,9 @@ curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
 On results, including the right method in the wrong case:
 
 ```bash
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/8/results?counting_method=approval'
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/8/results?counting_method=PLURALITY'
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/8/results'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/8/results?counting_method=approval'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/8/results?counting_method=PLURALITY'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/8/results'
 ```
 
 All four return `400`, for example:
@@ -799,18 +905,18 @@ case-sensitive, and the service refuses to guess a default when the parameter is
 
 ### 8. Deleting another client's poll — `401`
 
-Poll `10` was created with `demo-key-1`:
+Poll `10` was created with `$API_KEY`; `$OTHER_API_KEY` belongs to a different client instance:
 
 ```bash
-curl -s -X DELETE http://localhost:8080/polls/10 -H 'X-API-Key: demo-key-2'
+curl -s -X DELETE http://localhost:8080/polls/10 -H "X-API-Key: $OTHER_API_KEY"
 ```
 
 ```json
 {"timestamp":"2026-10-27T01:35:56.527+00:00","status":401,"error":"Unauthorized","message":"only the client program that created the poll may delete it","path":"/polls/10"}
 ```
 
-**Why:** `demo-key-2` is a valid key, so it passes authentication, but it is not the poll's
-owner. Nothing is deleted and the poll stays usable. (`demo-key-2` *can* still cast ballots on
+**Why:** `$OTHER_API_KEY` is a valid registered key, so it passes authentication, but it is not
+the poll's owner. Nothing is deleted and the poll stays usable. (`$OTHER_API_KEY` *can* still cast ballots on
 poll `10` and read its results — ownership only restricts deletion.)
 
 ### 9. Using a deleted poll — `404`
@@ -818,10 +924,10 @@ poll `10` and read its results — ownership only restricts deletion.)
 After `DELETE /polls/4` succeeded:
 
 ```bash
-curl -s -X POST http://localhost:8080/polls/4/ballots -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls/4/ballots -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' -d '{"voter_id":"frank","ranked_option_ids":[0]}'
-curl -s -H 'X-API-Key: demo-key-1' 'http://localhost:8080/polls/4/results?counting_method=plurality'
-curl -s -X DELETE http://localhost:8080/polls/4 -H 'X-API-Key: demo-key-1'
+curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/4/results?counting_method=plurality'
+curl -s -X DELETE http://localhost:8080/polls/4 -H "X-API-Key: $API_KEY"
 ```
 
 ```json
@@ -836,7 +942,7 @@ doing anything. Ids are never reused, so a deleted poll is permanently 404.
 ### 10. A non-numeric poll id — `400`
 
 ```bash
-curl -s -X DELETE http://localhost:8080/polls/abc -H 'X-API-Key: demo-key-1'
+curl -s -X DELETE http://localhost:8080/polls/abc -H "X-API-Key: $API_KEY"
 ```
 
 ```json
@@ -849,7 +955,7 @@ before the handler runs. The same applies to the ballots and results paths.
 ### 11. A body with no `Content-Type` — `415`
 
 ```bash
-curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
   -d '{"question":"Q?","options":["A","B"],"counting_method":"borda"}'
 ```
 
@@ -863,8 +969,8 @@ curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
 ### 12. The wrong HTTP method — `405`
 
 ```bash
-curl -s -X GET  http://localhost:8080/polls     -H 'X-API-Key: demo-key-1'
-curl -s -X PUT  http://localhost:8080/polls/1   -H 'X-API-Key: demo-key-1'
+curl -s -X GET  http://localhost:8080/polls     -H "X-API-Key: $API_KEY"
+curl -s -X PUT  http://localhost:8080/polls/1   -H "X-API-Key: $API_KEY"
 ```
 
 ```json
@@ -878,11 +984,11 @@ list or update polls.
 ### 13. Voting after the poll has closed — `400`
 
 ```bash
-curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"Which map next round?","options":["Dust","Inferno","Nuke"],"counting_method":"ranked_choice","closing_time":"2026-12-05T04:41:17Z"}'
 # ... after 04:41:17 UTC:
-curl -s -X POST http://localhost:8080/polls/1/ballots -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls/1/ballots -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' -d '{"voter_id":"bo","ranked_option_ids":[2]}'
 ```
 
@@ -902,10 +1008,10 @@ stored. Ballots cast before then still count, and results stay readable, now wit
 ### 14. A closing time in the past, or without a time zone — `400`
 
 ```bash
-curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"Q?","options":["A","B"],"counting_method":"borda","closing_time":"2020-01-01T00:00:00Z"}'
-curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
+curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"question":"Q?","options":["A","B"],"counting_method":"borda","closing_time":"2030-06-01T18:00:00"}'
 ```
@@ -919,3 +1025,26 @@ curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: demo-key-1' \
 a timestamp without a time zone (`Z` or an offset such as `+02:00`) is ambiguous, so neither
 is accepted. No poll is created.
 
+### 15. Registering without a usable `client_name` — `400`
+
+```bash
+curl -s -X POST http://localhost:8080/clients -H 'Content-Type: application/json' -d '{}'
+curl -s -X POST http://localhost:8080/clients -H 'Content-Type: application/json' -d '{"client_name":"   "}'
+curl -s -X POST http://localhost:8080/clients -H 'Content-Type: application/json' -d '{"client_name":42}'
+curl -s -X POST http://localhost:8080/clients -H 'Content-Type: application/json' -d '{"name":"Game Server"}'
+```
+
+Each returns `400` with one of these messages, and registers nothing:
+
+```text
+client_name is required
+client_name is required
+client_name must be a string
+unknown field 'name'; expected only client_name
+```
+
+**Why:** a client must say what it is, as a real string, so its polls and ballots can be
+traced back to it. Blank names are rejected after trimming, and misspelled fields are
+rejected rather than ignored so a typo such as `clientName` never silently registers an
+unnamed client. A name longer than 100 characters (after trimming) is rejected with
+`client_name must be at most 100 characters`.

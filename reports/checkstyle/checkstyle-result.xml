@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <checkstyle version="10.21.1">
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/ClientController.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/Client.java">
+</file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/Poll.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/ClientRepository.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/Ballot.java">
 </file>
@@ -17,6 +23,8 @@
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/results/ResultsService.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/results/CountingMethod.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/RegisterClientRequest.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/main/java/com/lecoders/poll/PollApplication.java">
 </file>
@@ -63,6 +71,16 @@
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/ballot/BallotRepositoryTest.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/ballot/CastBallotRequestTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/client/ApiKeyValidatorTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/client/RegisteredClientFlowTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/client/RegisterClientRequestTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/client/ClientRepositoryTest.java">
+</file>
+<file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/client/ClientRegistrationControllerTest.java">
 </file>
 <file name="/Users/aliasgar/Desktop/ADV SWE/LeCoders-advSWE-proj/src/test/java/com/lecoders/poll/poll/PollRepositoryTest.java">
 </file>
