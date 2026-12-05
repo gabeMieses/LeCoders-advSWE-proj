@@ -33,21 +33,20 @@ Roles below are taken from the git history and the per-task AI usage docs in
 
 | # | Proposal said | The code does | Reason |
 |---|---|---|---|
-| 1 | Create poll takes an **optional closing time** | No closing time is accepted or stored anywhere. `Poll` has no such field, and an unknown `closing_time` JSON field is silently ignored (the request still returns 201). | Deferred. `PollController.castBallot` carries the comment `// TODO: reject ballots once the poll is closed, after polls store a closing time.` |
-| 2 | Cast ballot **rejects closed polls** | Not implemented, because there is no closing time to compare against. Ballots are accepted for as long as the poll exists. | Follows from change 1. |
+| 1 | Create poll takes an **optional closing time** | Implemented as the optional `closing_time` field: an ISO-8601 timestamp **with a time zone** (e.g. `2026-12-10T18:00:00Z`) that must be **strictly in the future**, else 400. It is echoed back in UTC, or as `null` for a poll that never closes. | The proposal did not fix a format. A time zone is required because a bare date-time is ambiguous between client and server, and a closing time in the past would create a poll that could never receive a ballot. |
+| 2 | Cast ballot **rejects closed polls** | Implemented: from the closing time onwards (a ballot arriving at exactly the closing time is refused), every ballot gets **400** `poll <id> closed at <time>; ballots are no longer accepted`, checked after the API key and poll id but before the body. The closing time cannot be changed after creation. | 400 matches the proposal's status list for cast ballot. The service's own clock (UTC) decides, so clients cannot vote late by sending a different time. |
 | 3 | Create poll takes question, options and API key | It **also requires `counting_method`**, which must be exactly `plurality`, `ranked_choice` or `borda`. | The create-poll AI usage doc records the decision that all four inputs are required. |
 | 4 | — | Options must be **at least 2, distinct, and non-blank**; the question must be non-blank. | Added by the create-poll follow-up (PR #17), whose task list included "Blank/Duplicate options not rejected". |
 | 5 | Get results takes poll_id and counting method; returns 200/400/404 | It **also requires a valid API key** and returns **401** without one. | The results work adopted the shared `ApiKeyValidator` during integration, so all four endpoints authenticate the same way. |
 | 6 | Get results takes "counting method" | `counting_method` is a **required query parameter with no default**, and is **case-sensitive**. A poll's own stored `counting_method` is never used to pick the method. | `CountingMethod.parse` is documented as rejecting "missing or unsupported methods instead of choosing an implicit default". |
 | 7 | Cast ballot returns 201/400/401 | It also returns **404** for an unknown or deleted `pollId`. | The proposal's status list left out 404 for this endpoint. A poll that doesn't exist (or was deleted) is a missing resource, not a malformed request, so it gets 404 instead of 400. |
 | 8 | Delete poll returns 200/401 | It also returns **404** for an unknown or already-deleted poll. | Same reason as change 7. It also lets a client tell "already deleted" (404) apart from "not your poll" (401). |
-| 9 | — | Results are computed **while voting is still open**; there is no "poll closed" precondition for reading them. | Follows from change 1. |
+| 9 | — | Results can be read **at any time**, while voting is open or after the poll closes. The response adds `closing_time` and `closed` so a client knows whether the result is final. | Lets clients show live tallies and still tell when a result is final. |
 | 10 | — | Any valid API key may **cast ballots on** and **read results of** any poll. Only `DELETE` is restricted to the key that created the poll. | Matches the proposal, which scoped ownership to deletion only. |
 | 11 | — | Results can return **500** when stored ballot data is inconsistent with the poll's options. | Inconsistent stored data is a fault in the service, not in the client's request, so `ResultsService` maps that `IllegalArgumentException` to 500 rather than 400. Not reachable through the public API in iteration 1; covered only by a mocked unit test. |
 
 ### Not implemented yet
 
-- **Closing times**, and therefore the proposal's rule that ballots are refused after a poll closes.
 - **No endpoint reads a poll back.** There is no `GET /polls` or `GET /polls/{pollId}`, so a
   client cannot recover a poll's question or option labels after the `POST /polls` response.
   Only `option_ids` (the numeric positions) can be rediscovered, via a results call.
@@ -123,12 +122,12 @@ The service exposes four endpoints, all of which require an `X-API-Key` header:
 
 | Method | Path | What it does | Auth |
 |---|---|---|---|
-| `POST` | `/polls` | Creates a poll from a question, at least 2 distinct options and a counting method; returns the `poll_id` and zero-based `option_ids` | Any configured API key; that key becomes the poll's owner |
-| `POST` | `/polls/{pollId}/ballots` | Records one voter's ranked option ids on a poll, at most one ballot per `voter_id` per poll | Any configured API key, including keys that did not create the poll |
-| `GET` | `/polls/{pollId}/results` | Counts the poll's ballots by `plurality`, `ranked_choice` or `borda` (required query parameter) and returns the winner, per-option scores and ranked-choice rounds | Any configured API key |
+| `POST` | `/polls` | Creates a poll from a question, at least 2 distinct options, a counting method and an optional `closing_time`; returns the `poll_id`, zero-based `option_ids` and `closing_time` | Any configured API key; that key becomes the poll's owner |
+| `POST` | `/polls/{pollId}/ballots` | Records one voter's ranked option ids on a poll, at most one ballot per `voter_id` per poll, and only before the poll's closing time | Any configured API key, including keys that did not create the poll |
+| `GET` | `/polls/{pollId}/results` | Counts the poll's ballots by `plurality`, `ranked_choice` or `borda` (required query parameter) and returns the winner, per-option scores, ranked-choice rounds and whether the poll has closed | Any configured API key |
 | `DELETE` | `/polls/{pollId}` | Deletes the poll and every ballot cast on it | **Only the API key that created the poll** |
 
-There is no endpoint to list or read back a poll, and no way to close one.
+A poll created with a `closing_time` refuses ballots from that time on; results stay readable and report `closed`. There is no endpoint to list or read back a poll, and a closing time cannot be changed after creation.
 
 **See [docs/API.md](docs/API.md)** for the full reference: authentication and key
 configuration, the exact error body, per-endpoint parameters, validation rules, status
@@ -159,7 +158,7 @@ mvn test     # tests plus the coverage report
 mvn verify   # tests, then Checkstyle and the branch-coverage gate
 ```
 
-The suite currently has **87 tests**, grouped as follows:
+The suite has **279 tests**. The main test classes are:
 
 | Test class | Tests | What it covers |
 |---|---|---|
@@ -173,6 +172,13 @@ The suite currently has **87 tests**, grouped as follows:
 | `results/ResultsServiceTest` | 4 | `ResultsService` with a mocked repository and ballot store: method validated before storage is touched, 404 for an unknown poll, the requested method honoured over the stored one, and corrupt stored data mapped to 500 |
 | `results/ResultsHttpTest` | 8 | Full-stack HTTP: create, cast and count over a real port for all three methods, ranked-choice rounds, an empty poll, 400/401/404 handling, that rejected ballots do not change results, and that deleting one poll does not affect another |
 | `results/StorageAndAuthTest` | 3 | Storage and auth invariants: ballot snapshots are immutable and isolated per poll, a caller cannot mutate a saved poll's option order, and an empty key list denies everyone |
+| `poll/PollClosingTimeTest` | 8 | Unit tests of `Poll.isClosedAt` (no closing time; 1 day and 1 ms before, exactly at, 1 ms and 1 day after the closing time) and of `PollRepository.save` keeping the closing time |
+| `poll/ClosingTimeControllerTest` | 27 | `closing_time` on `POST /polls` (absent, `null`, UTC, other offset, fractional seconds; 1 ms before, at and after now; nine malformed values; a JSON object; key checked first) and ballots on polls with no closing time, 1 ms before, at and after it, with real repositories and a `MutableClock` test double |
+| `results/ResultsClosingTimeTest` | 5 | Internal integration of `ResultsService` with the real repositories: `closing_time` and `closed` in results before, at and after closing, for a poll that never closes, and ballots cast before closing still counted |
+| `results/ClosingTimeHttpTest` | 2 | Full-stack HTTP over a real port with only the clock replaced: a poll accepts a ballot, closes, refuses the next one, and reports final results; a poll without a closing time stays open |
+
+`support/MutableClock` is the shared test double for time: a `Clock` that tests set and advance
+by hand, so closing-time boundaries are checked to the millisecond without sleeping.
 
 ### API tests
 
@@ -181,8 +187,10 @@ The suite currently has **87 tests**, grouped as follows:
 - **Environment:** `postman/local.postman_environment.json`, which sets `baseUrl` to
   `http://localhost:8080` and `apiKey`/`otherApiKey` to the two demo keys in
   `src/main/resources/application.properties`
-- **Coverage:** one folder per endpoint — 72 requests and 137 assertions covering each
-  success path and every misuse case documented in [docs/API.md](docs/API.md)
+- **Coverage:** one folder per endpoint, plus folder 5 for closing times — 82 requests and
+  156 assertions covering each success path and every misuse case documented in
+  [docs/API.md](docs/API.md). Folder 5 creates a poll that closes 3 seconds later and waits for
+  it to close, so a full run takes about 5 seconds
 - **How to run:** start the service with `mvn spring-boot:run`, then either import both
   files in the Postman app (**File → Import**), select the *poll-service local* environment
   and use **Run collection**, or run it headless with
@@ -275,9 +283,10 @@ cast-ballot and build-tooling branches.
 | **Claude Code** (Anthropic), model Claude Opus 5.5 — JB Diei | `castBallot`, `CastBallotRequest` and `validateRanking` in `PollController`; the original `Ballot` record; `BallotRepository` and `saveIfFirstVote`; `PollRepository.findById`; `MockApiKeys`; `CastBallotControllerTest` and the `saveIfFirstVote` tests | *"just fill in the casting ballots fuction stuff, the other ones are meant fo rother team members"* and *"yes create tests, and create a specifc test folder with just ballot stuff. and make a separte file or folder or whatever would be optimal with mock api keys"* | **3,880,206** total (100 input, 41,273 output, 160,679 cache write, 3,678,154 cache read) |
 | **OpenAI Codex** desktop, model recorded as `gpt-6-astra` — Haoran Guo | The whole `results` package (`CountingAlgorithms`, `CountingMethod`, `CountResult`, `ResultsService`, `ResultsController`, `RankedBallotStore`, `RepositoryRankedBallotStore`); the shared `ApiKeyValidator`; defensive copies in `Poll` and `Ballot`; snapshot reads and `synchronized` changes in `BallotRepository`; shared-key wiring and option-id adaptation in `PollController`; `CountingAlgorithmsTest`, `ResultsServiceTest`, `ResultsHttpTest`, `StorageAndAuthTest` | Summarized in `Haoran-ai-usage.md` rather than quoted: inspect the assignment, issue and teammates' code; build on existing team decisions and propose rules where requirements were incomplete; adapt to the shared repository and resolve conflicts with the delete endpoint | **30,054,290** total (457,750 input not cached, 29,514,752 cached input, 81,788 output) |
 | **Cursor Agent**, model Claude Opus 5 — Aliasgar Sakarwala | The Checkstyle, JaCoCo and test-dependency wiring in `pom.xml`; the Checkstyle violations fixed in `PollApplication`; this README and `docs/API.md`; the Postman collection and environment under `postman/`; `server.error.include-message=always`; the Checkstyle, JaCoCo and Newman reports under `reports/` | *"I want to add some new additions to the current pom xml file, for it to look like … Is this good? if so make the changes"*, *"Fix all the checkstyle errrors being caused"*, *"Document ONLY what the code actually does. Exact paths, HTTP methods, header names, JSON field names (exact spelling/casing), status codes and error messages must come from the code."* and *"One folder per endpoint. Cover the success path and every misuse case in docs/API.md. Each request has pm.test scripts asserting status code and key response fields."* | Not recorded: Cursor did not expose a session token total (see `as8199-Ai-usage.md`) |
+| **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Poll closing times: `closing_time` in `Poll`, `PollRepository.save`, `PollController` (create and cast), `ResultsService` and the `Clock` bean in `PollApplication`; `MutableClock`, `PollClosingTimeTest`, `ClosingTimeControllerTest`, `ResultsClosingTimeTest`, `ClosingTimeHttpTest`; Postman folder 5; the closing-time parts of `docs/API.md` and this README | *"so the code doesn't have closing times? If so, maybe i should work to do that, before the client"* and *"in this new branch i just put you on, implement the closing times please. Be sure to document AI usage, and figure out the estimated tokens yourself"* | **12,318,065** measured, about **14,420,000** estimated in total for the task (see `gm3132-closing-times.md`) |
 
 Per-task write-ups, including each author's own recorded session token totals, are in
-`docs/ai-usage/`: `gm3132-create-poll.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`,
+`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`,
 `Haoran-ai-usage.md` and `as8199-Ai-usage.md`. The counts above are each author's **whole session**, not just the
 task named in the row, and they are not directly comparable: the Claude Code totals count
 cache reads (which dominate them) while the Codex total counts cached input separately.
