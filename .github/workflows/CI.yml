@@ -1,0 +1,89 @@
+# Continuous integration for the LeCoders poll service.
+# Runs on every push and pull request to main:
+#   1. mvn verify  -> compile, all JUnit tests (unit, class, integration), JaCoCo branch-coverage
+#                     gate, Checkstyle, PMD and SpotBugs (any failure fails the build)
+#   2. start the service and run the Postman API tests with Newman
+#   3. upload every report as a downloadable workflow artifact
+#
+# AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Build, test, coverage, style check and static analysis (mvn verify)
+        run: mvn -B verify
+
+      - name: Start the service
+        run: |
+          JAR=$(ls target/*.jar | head -n 1)
+          nohup java -jar "$JAR" > service.log 2>&1 &
+          # Wait up to 60 s for the service to answer any HTTP request.
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://localhost:8080/; then
+              echo "Service is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Service did not start"; cat service.log; exit 1
+
+      - name: Set up Node (for Newman)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: API tests (Postman collection via Newman)
+        run: |
+          mkdir -p target/newman
+          npx --yes newman@6 run postman/LeCoders-poll-service.postman_collection.json \
+            -e postman/local.postman_environment.json \
+            --reporters cli,json,junit \
+            --reporter-json-export target/newman/newman-report.json \
+            --reporter-junit-export target/newman/newman-junit.xml
+
+      - name: Write a run summary
+        if: always()
+        run: |
+          {
+            echo "## CI summary"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Unit/integration test reports: target/surefire-reports"
+            echo "- Coverage: target/site/jacoco/index.html"
+            echo "- Style: target/checkstyle-result.xml"
+            echo "- Static analysis: target/pmd.xml, target/spotbugsXml.xml"
+            echo "- API tests: target/newman/"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+            target/checkstyle-result.xml
+            target/pmd.xml
+            target/spotbugsXml.xml
+            target/newman/
+            service.log
+          if-no-files-found: warn
