@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7c1f0e2a-9b4d-4a1e-8f3c-2d5e6a7b8c90",
     "name": "LeCoders poll-service",
-    "description": "AI-generated (Cursor Agent, Claude Opus 5); reviewed by Aliasgar Sakarwala.\n\nAPI tests for the LeCoders poll-service. One folder per endpoint, each covering the success path and every misuse case documented in docs/API.md. Folder 5 covers poll closing times (folder 5: AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).\n\nFolder 0 registers two client instances with POST /clients and stores their API keys in the apiKey and otherApiKey collection variables; no keys come from the environment (folder 0: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala).\n\nRun top to bottom against a freshly started server (`mvn spring-boot:run`): the create-poll folder stores every poll_id it needs in collection variables, and later folders depend on those values and on the ballots cast earlier, so requests must not be reordered or run individually.\n\nUse the postman/local.postman_environment.json environment (it only sets baseUrl), or set baseUrl yourself. apiKey and otherApiKey are filled in by folder 0, so the collection works against any running instance of the service, including the cloud deployment.",
+    "description": "AI-generated (Cursor Agent, Claude Opus 5); reviewed by Aliasgar Sakarwala.\n\nAPI tests for the LeCoders poll-service. One folder per endpoint, each covering the success path and every misuse case documented in docs/API.md. Folder 6 covers reading a poll (folder 6: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala). Folder 5 covers poll closing times (folder 5: AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).\n\nFolder 0 registers two client instances with POST /clients and stores their API keys in the apiKey and otherApiKey collection variables; no keys come from the environment (folder 0: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala).\n\nRun top to bottom against a freshly started server (`mvn spring-boot:run`): the create-poll folder stores every poll_id it needs in collection variables, and later folders depend on those values and on the ballots cast earlier, so requests must not be reordered or run individually.\n\nUse the postman/local.postman_environment.json environment (it only sets baseUrl), or set baseUrl yourself. apiKey and otherApiKey are filled in by folder 0, so the collection works against any running instance of the service, including the cloud deployment.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -67,6 +67,11 @@
       "key": "closingAt",
       "value": "",
       "description": "Folder 5's closing time, as an ISO-8601 string"
+    },
+    {
+      "key": "readClosingPollId",
+      "value": "",
+      "description": "Folder 6's poll that closes in 2030"
     }
   ],
   "item": [
@@ -3732,6 +3737,456 @@
               }
             },
             "description": "Partition: not a date-time at all."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Read a poll (GET /polls/{pollId})",
+      "description": "Reads polls created earlier in the run, then exercises each documented failure of GET /polls/{pollId}. Folder 6 AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).",
+      "item": [
+        {
+          "name": "200 read the lunch poll as its creator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"question, labelled options and status\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.poll_id).to.eql(Number(pm.collectionVariables.get(\"mainPollId\")));",
+                  "    pm.expect(body.question).to.eql(\"What should we eat for the team lunch?\");",
+                  "    pm.expect(body.options).to.eql([",
+                  "        { option_id: 0, text: \"Tacos\" },",
+                  "        { option_id: 1, text: \"Pizza\" },",
+                  "        { option_id: 2, text: \"Sushi\" }",
+                  "    ]);",
+                  "    pm.expect(body.counting_method).to.eql(\"plurality\");",
+                  "    pm.expect(body.closing_time).to.eql(null);",
+                  "    pm.expect(body.closed).to.eql(false);",
+                  "    pm.expect(body.is_owner).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{mainPollId}}",
+            "description": "Option ids are the positions the poll was created with; a client uses them to build ballots."
+          }
+        },
+        {
+          "name": "200 another client can read it but is not the owner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"is_owner is false and the creator's key is not revealed\", () => {",
+                  "    pm.expect(pm.response.json().is_owner).to.eql(false);",
+                  "    pm.expect(pm.response.text()).to.not.include(pm.variables.get(\"apiKey\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{mainPollId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "200 five-option poll lists every option in order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"ids 0 to 4 with labels A to E\", () => {",
+                  "    const options = pm.response.json().options;",
+                  "    pm.expect(options.map(o => o.option_id)).to.eql([0, 1, 2, 3, 4]);",
+                  "    pm.expect(options.map(o => o.text)).to.eql([\"A\", \"B\", \"C\", \"D\", \"E\"]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{bigPollId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "201 create a poll closing in 2030 -> readClosingPollId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.collectionVariables.set(\"readClosingPollId\", pm.response.json().poll_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\":\"Which map next season?\",\"options\":[\"Dust\",\"Nuke\"],\"counting_method\":\"borda\",\"closing_time\":\"2030-06-01T20:00:00+02:00\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "200 closing time is shown in UTC and the poll is open",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"closing_time in UTC, closed is false\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.closing_time).to.eql(\"2030-06-01T18:00:00Z\");",
+                  "    pm.expect(body.closed).to.eql(false);",
+                  "    pm.expect(body.counting_method).to.eql(\"borda\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{readClosingPollId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "401 no API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/polls/{{mainPollId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "401 unknown API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "not-a-real-key"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{mainPollId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "401 unknown key on an unknown poll (key is checked first)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "not-a-real-key"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{unknownPollId}}",
+            "description": "An invalid key never reveals whether a poll exists."
+          }
+        },
+        {
+          "name": "404 unknown poll id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));",
+                  "",
+                  "pm.test(\"message explains the problem\", () => {",
+                  "    pm.expect(pm.response.json().message).to.include(\"unknown poll_id\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{unknownPollId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "404 poll id 0 (ids start at 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/0",
+            "description": ""
+          }
+        },
+        {
+          "name": "404 deleted poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{deletePollId}}",
+            "description": "deletePollId was deleted in folder 4."
+          }
+        },
+        {
+          "name": "400 non-numeric poll id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/abc",
+            "description": ""
+          }
+        },
+        {
+          "name": "400 poll id too large for a long",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/9223372036854775808",
+            "description": ""
+          }
+        },
+        {
+          "name": "405 POST to a poll's path",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 405 Method Not Allowed\", () => pm.response.to.have.status(405));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{mainPollId}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "200 owner deletes the 2030 poll (clean-up)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{readClosingPollId}}",
+            "description": ""
           }
         }
       ]

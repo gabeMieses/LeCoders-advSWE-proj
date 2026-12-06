@@ -4,6 +4,10 @@
      OTHER_API_KEY variables in the examples, the registration call-order rule and misuse
      example 15) AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
 
+<!-- Read-a-poll documentation (5. Read a poll, its contents entry, the ownership-table row and
+     call-order rule 2) AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala
+     (as8199). -->
+
 <!-- Closing-time documentation (closing_time on create, closed polls on cast, closing_time and
      closed in results, call-order rule 7, misuse examples 13 and 14, and the closing_time and
      closed fields in every example response) AI-generated with Claude Code (Opus 5.5);
@@ -39,6 +43,7 @@ see [Development](../README.md#development) in the README; the base URL is then
     - [Ties](#ties)
     - [When there are no ballots](#when-there-are-no-ballots)
   - [4. Delete a poll](#4-delete-a-poll) — `DELETE /polls/{pollId}`
+  - [5. Read a poll](#5-read-a-poll) — `GET /polls/{pollId}`
 - [Call order rules](#call-order-rules)
 - [Example usage scenarios](#example-usage-scenarios)
   - [Scenario A — a lunch poll counted three ways, then deleted](#scenario-a--a-lunch-poll-counted-three-ways-then-deleted)
@@ -137,7 +142,7 @@ The check is exact string matching, and it **fails closed**:
 
 ### Which endpoints require a key, and what ownership means
 
-All poll endpoints do: `POST /polls`, `POST /polls/{pollId}/ballots`,
+All poll endpoints do: `POST /polls`, `GET /polls/{pollId}`, `POST /polls/{pollId}/ballots`,
 `GET /polls/{pollId}/results` and `DELETE /polls/{pollId}`. Only `POST /clients` does not
 (an `X-API-Key` sent to it is ignored).
 
@@ -149,6 +154,7 @@ The key that creates a poll **owns** it, and that ownership only restricts delet
 | Create a poll | any registered key |
 | Cast a ballot on a poll | any registered key, including keys that did not create the poll |
 | Read a poll's results | any registered key |
+| Read a poll (question, options, status) | any registered key; the response's `is_owner` tells the caller whether it created the poll |
 | Delete a poll | **only the key that created it**; any other valid key gets 401 |
 
 The key check runs **before** anything else, so an invalid key never reveals whether a poll
@@ -610,6 +616,67 @@ curl -s -X DELETE http://localhost:8080/polls/4 \
 
 ---
 
+### 5. Read a poll
+
+`GET /polls/{pollId}`
+
+Returns a poll's question, its options with their ids, its counting method and whether it is
+still open. This is how a client instance that only knows a poll id (for example one that
+joined a poll another instance created) learns what voters are choosing between. It is a pure
+read: it never changes stored data.
+
+**Headers**
+
+| Header | Required | Value |
+|---|---|---|
+| `X-API-Key` | yes | Any registered key; it does not have to be the poll's creator |
+
+**Path and query parameters**
+
+| Name | Type | Required | Rules |
+|---|---|---|---|
+| `pollId` | integer (path) | yes | Must parse as a `long` (400 otherwise, including values above 9223372036854775807) and name an existing poll (404 otherwise) |
+
+**Request body:** None.
+
+**Example request**
+
+```bash
+curl -s http://localhost:8080/polls/4 -H "X-API-Key: $OTHER_API_KEY"
+```
+
+**Example success response** — `200 OK`
+
+```json
+{"poll_id":4,"question":"What should we eat for the team lunch?","options":[{"option_id":0,"text":"Tacos"},{"option_id":1,"text":"Pizza"},{"option_id":2,"text":"Sushi"}],"counting_method":"plurality","closing_time":null,"closed":false,"is_owner":false}
+```
+
+| Field | Meaning |
+|---|---|
+| `poll_id` | The poll's id |
+| `question` | The question, exactly as created |
+| `options` | Every option, in creation order: `option_id` (its zero-based position, the id ballots use) and `text` (its label) |
+| `counting_method` | The method given when the poll was created. Results still take their own `counting_method` query parameter |
+| `closing_time` | The closing time in UTC (ISO-8601), or `null` for a poll that never closes |
+| `closed` | `true` from the closing time onwards (ballots are then refused); always `false` without a closing time |
+| `is_owner` | `true` only when the key sending this request created the poll, i.e. may delete it |
+
+The creator's API key is never included, so reading a poll cannot leak another client's key.
+
+**Side effects:** none. Nothing is stored, updated or deleted.
+
+**Status codes**
+
+| Code | When |
+|---|---|
+| 200 | Poll returned, whether open or closed |
+| 400 | `pollId` is not a number, is fractional, or does not fit in a `long` |
+| 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured); checked first, so an invalid key never reveals whether a poll exists |
+| 404 | No poll has this `pollId` (ids start at `1`), including one that was deleted |
+| 405 | `POST` or `PUT` on this path |
+
+---
+
 ## Call order rules
 
 **Register before anything else.** Each client instance calls `POST /clients` once and keeps
@@ -619,8 +686,8 @@ when the service restarts, so register again after a restart.
 1. **Create the poll first.** `POST /polls` is the only call that needs no existing poll, and
    its response is the only place a client learns the `poll_id` and `option_ids`.
 2. **Keep the `option_ids`.** Option ids are positions within *that poll's* `options` array.
-   Nothing echoes the option labels back, and there is no endpoint to read a poll, so a
-   client that discards the create response cannot recover which label `0` meant.
+   A client that did not create the poll, or lost the create response, gets the ids with
+   their labels from `GET /polls/{pollId}`, so it can always build a valid ballot.
 3. **Ballots only after the poll exists.** `POST /polls/{pollId}/ballots` returns 404 for an
    unknown `pollId`.
 4. **Option ids must be in range for the poll being voted on.** An id that is valid for a

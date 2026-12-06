@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,7 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class PollController {
 
-<span class="fc" id="L39">    record CreatePollRequest(</span>
+<span class="fc" id="L40">    record CreatePollRequest(</span>
             String question,
             List&lt;String&gt; options,
             @JsonProperty(&quot;counting_method&quot;) String countingMethod,
@@ -44,8 +45,8 @@ public class PollController {
             @JsonProperty(&quot;closing_time&quot;) String closingTime) {
     }
 
-<span class="fc" id="L47">    private static final Set&lt;String&gt; COUNTING_METHODS =</span>
-<span class="fc" id="L48">            Set.of(&quot;plurality&quot;, &quot;ranked_choice&quot;, &quot;borda&quot;);</span>
+<span class="fc" id="L48">    private static final Set&lt;String&gt; COUNTING_METHODS =</span>
+<span class="fc" id="L49">            Set.of(&quot;plurality&quot;, &quot;ranked_choice&quot;, &quot;borda&quot;);</span>
 
     private final PollRepository polls;
     private final BallotRepository ballots;
@@ -64,12 +65,12 @@ public class PollController {
      * @param clock the current time, used to check and enforce closing times
      */
     public PollController(PollRepository polls, BallotRepository ballots,
-<span class="fc" id="L67">            ApiKeyValidator apiKeys, Clock clock) {</span>
-<span class="fc" id="L68">        this.polls = polls;</span>
-<span class="fc" id="L69">        this.ballots = ballots;</span>
-<span class="fc" id="L70">        this.apiKeys = apiKeys;</span>
-<span class="fc" id="L71">        this.clock = clock;</span>
-<span class="fc" id="L72">    }</span>
+<span class="fc" id="L68">            ApiKeyValidator apiKeys, Clock clock) {</span>
+<span class="fc" id="L69">        this.polls = polls;</span>
+<span class="fc" id="L70">        this.ballots = ballots;</span>
+<span class="fc" id="L71">        this.apiKeys = apiKeys;</span>
+<span class="fc" id="L72">        this.clock = clock;</span>
+<span class="fc" id="L73">    }</span>
 
     /**
      * Creates a new poll owned by the calling client program.
@@ -88,26 +89,50 @@ public class PollController {
     public Map&lt;String, Object&gt; createPoll(
             @RequestHeader(value = &quot;X-API-Key&quot;, required = false) String apiKey,
             @RequestBody CreatePollRequest request) {
-<span class="fc" id="L91">        apiKeys.requireValid(apiKey);</span>
-<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (isBlank(request.question())</span>
-<span class="fc bfc" id="L93" title="All 4 branches covered.">                || request.options() == null || request.options().size() &lt; 2</span>
-<span class="fc bfc" id="L94" title="All 2 branches covered.">                || isBlank(request.countingMethod())</span>
-<span class="fc bfc" id="L95" title="All 2 branches covered.">                || !COUNTING_METHODS.contains(request.countingMethod())</span>
-<span class="fc bfc" id="L96" title="All 2 branches covered.">                || new HashSet&lt;&gt;(request.options()).size() != request.options().size()</span>
-<span class="fc bfc" id="L97" title="All 2 branches covered.">                || request.options().stream().anyMatch(PollController::isBlank)) {</span>
-<span class="fc" id="L98">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
+<span class="fc" id="L92">        apiKeys.requireValid(apiKey);</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        if (isBlank(request.question())</span>
+<span class="fc bfc" id="L94" title="All 4 branches covered.">                || request.options() == null || request.options().size() &lt; 2</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">                || isBlank(request.countingMethod())</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                || !COUNTING_METHODS.contains(request.countingMethod())</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">                || new HashSet&lt;&gt;(request.options()).size() != request.options().size()</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">                || request.options().stream().anyMatch(PollController::isBlank)) {</span>
+<span class="fc" id="L99">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
                     &quot;question, at least 2 distinct non-blank options, and a counting_method of &quot;
                             + COUNTING_METHODS + &quot; are required&quot;);
         }
-<span class="fc" id="L102">        Instant closingTime = parseClosingTime(request.closingTime());</span>
-<span class="fc" id="L103">        Poll poll = polls.save(new Poll(null, request.question(), request.options(), apiKey,</span>
-<span class="fc" id="L104">                request.countingMethod(), closingTime));</span>
+<span class="fc" id="L103">        Instant closingTime = parseClosingTime(request.closingTime());</span>
+<span class="fc" id="L104">        Poll poll = polls.save(new Poll(null, request.question(), request.options(), apiKey,</span>
+<span class="fc" id="L105">                request.countingMethod(), closingTime));</span>
         // A LinkedHashMap, because Map.of cannot hold the null closing_time of an open poll.
-<span class="fc" id="L106">        Map&lt;String, Object&gt; response = new LinkedHashMap&lt;&gt;();</span>
-<span class="fc" id="L107">        response.put(&quot;poll_id&quot;, poll.id());</span>
-<span class="fc" id="L108">        response.put(&quot;option_ids&quot;, poll.optionIds());</span>
-<span class="fc bfc" id="L109" title="All 2 branches covered.">        response.put(&quot;closing_time&quot;, closingTime == null ? null : closingTime.toString());</span>
-<span class="fc" id="L110">        return response;</span>
+<span class="fc" id="L107">        Map&lt;String, Object&gt; response = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L108">        response.put(&quot;poll_id&quot;, poll.id());</span>
+<span class="fc" id="L109">        response.put(&quot;option_ids&quot;, poll.optionIds());</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        response.put(&quot;closing_time&quot;, closingTime == null ? null : closingTime.toString());</span>
+<span class="fc" id="L111">        return response;</span>
+    }
+
+    /**
+     * Returns a poll's question, labelled options and status, so a client instance that only
+     * knows the poll id (for example one that joined a poll another instance created) can show
+     * voters what they are voting on. Any valid API key may read any poll; reading changes
+     * nothing.
+     *
+     * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+     *
+     * @param apiKey API key of the client program
+     * @param pollId id of the poll to read
+     * @return the poll's id, question, options, counting method, closing time, whether it has
+     *     closed, and whether the caller created it
+     */
+    @GetMapping(&quot;/polls/{pollId}&quot;)
+    public PollView readPoll(
+            @RequestHeader(value = &quot;X-API-Key&quot;, required = false) String apiKey,
+            @PathVariable long pollId) {
+<span class="fc" id="L131">        apiKeys.requireValid(apiKey);</span>
+<span class="fc" id="L132">        Poll poll = polls.findById(pollId)</span>
+<span class="fc" id="L133">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
+                        &quot;unknown poll_id &quot; + pollId));
+<span class="fc" id="L135">        return PollView.of(poll, apiKey, clock.instant());</span>
     }
 
     /**
@@ -133,22 +158,22 @@ public class PollController {
             @RequestHeader(value = &quot;X-API-Key&quot;, required = false) String apiKey,
             @PathVariable long pollId,
             @RequestBody JsonNode body) {
-<span class="fc" id="L136">        apiKeys.requireValid(apiKey);</span>
-<span class="fc" id="L137">        Poll poll = polls.findById(pollId)</span>
-<span class="fc" id="L138">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
+<span class="fc" id="L161">        apiKeys.requireValid(apiKey);</span>
+<span class="fc" id="L162">        Poll poll = polls.findById(pollId)</span>
+<span class="fc" id="L163">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
                         &quot;unknown poll_id &quot; + pollId));
         // Checked before the body, since a closed poll accepts no ballot at all.
-<span class="fc bfc" id="L141" title="All 2 branches covered.">        if (poll.isClosedAt(clock.instant())) {</span>
-<span class="fc" id="L142">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, &quot;poll &quot; + pollId</span>
-<span class="fc" id="L143">                    + &quot; closed at &quot; + poll.closingTime() + &quot;; ballots are no longer accepted&quot;);</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        if (poll.isClosedAt(clock.instant())) {</span>
+<span class="fc" id="L167">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, &quot;poll &quot; + pollId</span>
+<span class="fc" id="L168">                    + &quot; closed at &quot; + poll.closingTime() + &quot;; ballots are no longer accepted&quot;);</span>
         }
-<span class="fc" id="L145">        CastBallotRequest request = CastBallotRequest.parse(body, poll.options().size());</span>
-<span class="fc" id="L146">        Ballot ballot = ballots.saveIfFirstVote(</span>
-<span class="fc" id="L147">                        new Ballot(null, pollId, request.voterId(), request.rankedOptionIds(),</span>
+<span class="fc" id="L170">        CastBallotRequest request = CastBallotRequest.parse(body, poll.options().size());</span>
+<span class="fc" id="L171">        Ballot ballot = ballots.saveIfFirstVote(</span>
+<span class="fc" id="L172">                        new Ballot(null, pollId, request.voterId(), request.rankedOptionIds(),</span>
                                 apiKey))
-<span class="fc" id="L149">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
-<span class="fc" id="L150">                        &quot;voter &quot; + request.voterId() + &quot; has already voted on this poll&quot;));</span>
-<span class="fc" id="L151">        return Map.of(&quot;ballot_id&quot;, ballot.id());</span>
+<span class="fc" id="L174">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
+<span class="fc" id="L175">                        &quot;voter &quot; + request.voterId() + &quot; has already voted on this poll&quot;));</span>
+<span class="fc" id="L176">        return Map.of(&quot;ballot_id&quot;, ballot.id());</span>
     }
 
     /**
@@ -166,19 +191,19 @@ public class PollController {
     public Map&lt;String, Object&gt; deletePoll(
             @RequestHeader(value = &quot;X-API-Key&quot;, required = false) String apiKey,
             @PathVariable long pollId) {
-<span class="fc" id="L169">        apiKeys.requireValid(apiKey);</span>
-<span class="fc" id="L170">        Poll poll = polls.findById(pollId)</span>
-<span class="fc" id="L171">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
+<span class="fc" id="L194">        apiKeys.requireValid(apiKey);</span>
+<span class="fc" id="L195">        Poll poll = polls.findById(pollId)</span>
+<span class="fc" id="L196">                .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND,</span>
                         &quot;unknown poll_id &quot; + pollId));
-<span class="fc bfc" id="L173" title="All 2 branches covered.">        if (!poll.apiKey().equals(apiKey)) {</span>
-<span class="fc" id="L174">            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (!poll.apiKey().equals(apiKey)) {</span>
+<span class="fc" id="L199">            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,</span>
                     &quot;only the client program that created the poll may delete it&quot;);
         }
         // Remove the poll first so new ballots are rejected with 404 while its ballots
         // are being cleared.
-<span class="fc" id="L179">        polls.deleteById(pollId);</span>
-<span class="fc" id="L180">        int ballotsDeleted = ballots.deleteByPollId(pollId);</span>
-<span class="fc" id="L181">        return Map.of(&quot;poll_id&quot;, pollId, &quot;ballots_deleted&quot;, ballotsDeleted);</span>
+<span class="fc" id="L204">        polls.deleteById(pollId);</span>
+<span class="fc" id="L205">        int ballotsDeleted = ballots.deleteByPollId(pollId);</span>
+<span class="fc" id="L206">        return Map.of(&quot;poll_id&quot;, pollId, &quot;ballots_deleted&quot;, ballotsDeleted);</span>
     }
 
     /**
@@ -192,9 +217,9 @@ public class PollController {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public void handleUnreadableBody(HttpServletResponse response) throws IOException {
-<span class="fc" id="L195">        response.sendError(HttpStatus.BAD_REQUEST.value(),</span>
+<span class="fc" id="L220">        response.sendError(HttpStatus.BAD_REQUEST.value(),</span>
                 &quot;request body is missing or is not valid JSON&quot;);
-<span class="fc" id="L197">    }</span>
+<span class="fc" id="L222">    }</span>
 
     /**
      * Reads an optional closing time. It must be an ISO-8601 timestamp with a time zone or
@@ -206,25 +231,25 @@ public class PollController {
      * @return the closing time, or null for a poll that never closes
      */
     private Instant parseClosingTime(String value) {
-<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (value == null) {</span>
-<span class="fc" id="L210">            return null;</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc" id="L235">            return null;</span>
         }
         Instant closingTime;
         try {
-<span class="fc" id="L214">            closingTime = OffsetDateTime.parse(value).toInstant();</span>
-<span class="fc" id="L215">        } catch (DateTimeParseException e) {</span>
-<span class="fc" id="L216">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, &quot;closing_time must be an &quot;</span>
+<span class="fc" id="L239">            closingTime = OffsetDateTime.parse(value).toInstant();</span>
+<span class="fc" id="L240">        } catch (DateTimeParseException e) {</span>
+<span class="fc" id="L241">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, &quot;closing_time must be an &quot;</span>
                     + &quot;ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z&quot;, e);
-<span class="fc" id="L218">        }</span>
-<span class="fc bfc" id="L219" title="All 2 branches covered.">        if (!closingTime.isAfter(clock.instant())) {</span>
-<span class="fc" id="L220">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
+<span class="fc" id="L243">        }</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        if (!closingTime.isAfter(clock.instant())) {</span>
+<span class="fc" id="L245">            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,</span>
                     &quot;closing_time must be in the future&quot;);
         }
-<span class="fc" id="L223">        return closingTime;</span>
+<span class="fc" id="L248">        return closingTime;</span>
     }
 
     private static boolean isBlank(String value) {
-<span class="fc bfc" id="L227" title="All 4 branches covered.">        return value == null || value.isBlank();</span>
+<span class="fc bfc" id="L252" title="All 4 branches covered.">        return value == null || value.isBlank();</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

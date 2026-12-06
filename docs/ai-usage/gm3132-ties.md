@@ -77,7 +77,7 @@ earlier round showed which tied option was weaker.
      example from "option 0 wins" to a tie.
    - Postman: two requests that expected option 0 to win a tie now expect `null` and
      `[0, 1]`. Two more requests now check `tied_option_ids: []`.
-   - `README.md`: change 13, the two new test classes and the latest run results.
+   - `README.md`: change 14, the two new test classes and the latest run results.
 
 ## AI-generated code
 
@@ -96,7 +96,7 @@ Gabriel Mieses."
 | `src/test/java/com/lecoders/poll/results/ResultsIntegrationTest.java` | the changed tie expectation |
 | `postman/LeCoders-poll-service.postman_collection.json` | the tie assertions in 4 requests, and one renamed request |
 | `docs/API.md` | the Ties section, `tied_option_ids` in the field table and examples, the tied walkthrough example |
-| `README.md` | change 13, the tie test rows, the run results, this doc's row |
+| `README.md` | change 14, the tie test rows, the run results, this doc's row |
 
 This doc was also drafted with Claude.
 
