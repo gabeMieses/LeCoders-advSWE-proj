@@ -1,5 +1,6 @@
 package com.lecoders.poll.ballot;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,8 @@ import com.lecoders.poll.PollRepository;
 import com.lecoders.poll.support.MockApiKeys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -35,6 +38,16 @@ class CastBallotControllerTest {
     /** Creates a fresh three-option poll (option ids 0, 1, 2) so tests do not share voters. */
     @BeforeEach
     void createPoll() throws Exception {
+        pollId = createThreeOptionPoll();
+    }
+
+    /**
+     * Creates a three-option poll owned by client A.
+     *
+     * <p>Extracted from {@link #createPoll()} so tests can create a second poll. AI-generated
+     * with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+     */
+    private long createThreeOptionPoll() throws Exception {
         String body = mvc.perform(post("/polls")
                         .header(MockApiKeys.HEADER, MockApiKeys.CLIENT_A)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -45,7 +58,7 @@ class CastBallotControllerTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        pollId = ((Number) JsonPath.read(body, "$.poll_id")).longValue();
+        return ((Number) JsonPath.read(body, "$.poll_id")).longValue();
     }
 
     private ResultActions castBallot(long poll, String apiKey, String body) throws Exception {
@@ -316,5 +329,62 @@ class CastBallotControllerTest {
                 {"voter_id": "v1", "ranked_option_ids": [0]}
                 """)
                 .andExpect(status().isCreated());
+    }
+
+    // Partitions added for issue #44; see docs/test-partitions.md.
+    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+
+    @Test
+    void castBallot_deletedPoll_returns404() throws Exception {
+        mvc.perform(delete("/polls/{pollId}", pollId)
+                        .header(MockApiKeys.HEADER, MockApiKeys.CLIENT_A))
+                .andExpect(status().isOk());
+
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": [0]}
+                """)
+                .andExpect(status().isNotFound())
+                .andExpect(status().reason("unknown poll_id " + pollId));
+    }
+
+    @Test
+    void castBallot_nonNumericPollId_returns400() throws Exception {
+        mvc.perform(post("/polls/{pollId}/ballots", "abc")
+                        .header(MockApiKeys.HEADER, MockApiKeys.CLIENT_A)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"voter_id": "v1", "ranked_option_ids": [0]}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void castBallot_voterWhoVotedOnDifferentPoll_returns201() throws Exception {
+        long otherPollId = createThreeOptionPoll();
+        castBallot(otherPollId, MockApiKeys.CLIENT_A, """
+                {"voter_id": "v1", "ranked_option_ids": [0]}
+                """)
+                .andExpect(status().isCreated());
+
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": [1]}
+                """)
+                .andExpect(status().isCreated());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    void castBallot_optionIdAtRangeBoundary_returns201(int optionId) throws Exception {
+        castBallot("{\"voter_id\": \"v1\", \"ranked_option_ids\": [" + optionId + "]}")
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void castBallot_rankingLongerThanOptionCount_returns400() throws Exception {
+        castBallot("""
+                {"voter_id": "v1", "ranked_option_ids": [0, 1, 2, 0]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("option id 0 is ranked more than once"));
     }
 }
