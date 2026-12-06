@@ -7,29 +7,36 @@ import com.lecoders.poll.Ballot;
 import com.lecoders.poll.BallotRepository;
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Results-side internal integration for Issue #48, using real in-memory repositories.
+ * Results-side internal integration for Issue #48, using the real repositories and database.
  *
  * <p>AI-generated with OpenAI Codex; reviewed and tested by Haoran Guo.
  * Reuses the unit-test election oracle without test doubles.
  */
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import({PollRepository.class, BallotRepository.class})
 class ResultsIntegrationTest {
+    @Autowired
     private PollRepository polls;
+    @Autowired
     private BallotRepository ballots;
     private ResultsService service;
 
     @BeforeEach
     void setUp() {
-        polls = new PollRepository();
-        ballots = new BallotRepository();
         service = new ResultsService(polls, new RepositoryRankedBallotStore(ballots));
     }
 

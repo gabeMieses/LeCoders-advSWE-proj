@@ -1,23 +1,35 @@
 package com.lecoders.poll;
 
-import java.util.Comparator;
+import com.lecoders.poll.storage.BallotEntity;
+import com.lecoders.poll.storage.BallotJpaRepository;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * In-memory store for ballots.
+ * Database-backed store for ballots (table {@code ballots}, rankings in
+ * {@code ballot_rankings}).
+ *
+ * <p>Originally an in-memory map; moved to the database in iteration 2 so ballots survive a
+ * restart and the one-vote rule holds across several service instances, enforced by a unique
+ * constraint on (poll, voter). Database storage AI-generated with Claude (Anthropic); reviewed
+ * by Aliasgar Sakarwala (as8199).
  */
 @Repository
 public class BallotRepository {
 
-    private final Map<Long, Ballot> ballots = new ConcurrentHashMap<>();
-    private final Set<String> voted = ConcurrentHashMap.newKeySet();
-    private final AtomicLong nextId = new AtomicLong(1);
+    private final BallotJpaRepository ballots;
+
+    /**
+     * Creates the repository.
+     *
+     * @param ballots Spring Data access to the {@code ballots} table
+     */
+    public BallotRepository(BallotJpaRepository ballots) {
+        this.ballots = ballots;
+    }
 
     /**
      * Saves a new ballot unless its voter has already voted on the same poll.
@@ -31,14 +43,17 @@ public class BallotRepository {
      * @param ballot the ballot to save; its id is ignored
      * @return the saved ballot with its id set, or empty if the voter already voted
      */
-    public synchronized Optional<Ballot> saveIfFirstVote(Ballot ballot) {
-        if (!voted.add(voteKey(ballot.pollId(), ballot.voterId()))) {
+    public Optional<Ballot> saveIfFirstVote(Ballot ballot) {
+        if (ballots.existsByPollIdAndVoterId(ballot.pollId(), ballot.voterId())) {
             return Optional.empty();
         }
-        Ballot saved = new Ballot(nextId.getAndIncrement(), ballot.pollId(), ballot.voterId(),
-                ballot.rankedOptionIds(), ballot.apiKey());
-        ballots.put(saved.id(), saved);
-        return Optional.of(saved);
+        try {
+            return Optional.of(ballots.saveAndFlush(new BallotEntity(ballot)).toBallot());
+        } catch (DataIntegrityViolationException alreadyVoted) {
+            // Another request saved a ballot for the same voter and poll between the check
+            // above and this insert; the unique constraint rejected this one.
+            return Optional.empty();
+        }
     }
 
     /**
@@ -52,29 +67,21 @@ public class BallotRepository {
      * @param pollId id of the poll whose ballots are removed
      * @return the number of ballots removed
      */
-    public synchronized int deleteByPollId(long pollId) {
-        int removed = 0;
-        for (Ballot ballot : ballots.values()) {
-            if (ballot.pollId() == pollId && ballots.remove(ballot.id(), ballot)) {
-                voted.remove(voteKey(pollId, ballot.voterId()));
-                removed++;
-            }
-        }
-        return removed;
+    public int deleteByPollId(long pollId) {
+        return ballots.deleteByPollId(pollId).size();
     }
 
     /**
-     * Atomically snapshots the same ballots accepted by POST.
+     * Returns a poll's ballots, oldest first: the same ballots accepted by POST.
      *
      * <p>AI-generated with OpenAI Codex; integration tested by Haoran (@lek1ma).
+     *
+     * @param pollId id of the poll
+     * @return the poll's ballots in the order they were cast
      */
-    public synchronized List<Ballot> findByPollId(long pollId) {
-        return ballots.values().stream().filter(ballot -> ballot.pollId() == pollId)
-                .sorted(Comparator.comparing(Ballot::id)).toList();
-    }
-
-    // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Jason Dixon.
-    private static String voteKey(long pollId, String voterId) {
-        return pollId + ":" + voterId;
+    @Transactional(readOnly = true)
+    public List<Ballot> findByPollId(long pollId) {
+        return ballots.findByPollIdOrderByIdAsc(pollId).stream()
+                .map(BallotEntity::toBallot).toList();
     }
 }

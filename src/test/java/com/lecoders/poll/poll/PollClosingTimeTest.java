@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 /**
  * Unit tests for {@link Poll#isClosedAt} and for {@link PollRepository} keeping a poll's
@@ -21,9 +24,16 @@ import org.junit.jupiter.params.provider.CsvSource;
  *
  * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
  */
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import(PollRepository.class)
 class PollClosingTimeTest {
 
     private static final Instant CLOSE = Instant.parse("2026-12-10T18:00:00Z");
+
+    @Autowired
+    private PollRepository polls;
 
     private static Poll closingAt(Instant closingTime) {
         return new Poll(null, "Q?", List.of("A", "B"), "key", "borda", closingTime);
@@ -46,7 +56,6 @@ class PollClosingTimeTest {
 
     @Test
     void saveKeepsClosingTimeWhenAssigningAnId() {
-        PollRepository polls = new PollRepository();
         Poll saved = polls.save(closingAt(CLOSE));
         assertThat(saved.id()).isNotNull();
         assertThat(saved.closingTime()).isEqualTo(CLOSE);
@@ -55,7 +64,6 @@ class PollClosingTimeTest {
 
     @Test
     void saveKeepsMissingClosingTime() {
-        PollRepository polls = new PollRepository();
         assertThat(polls.save(closingAt(null)).closingTime()).isNull();
         assertThat(polls.save(closingAt(CLOSE.plus(Duration.ofDays(1)))).closingTime())
                 .isEqualTo(CLOSE.plus(Duration.ofDays(1)));

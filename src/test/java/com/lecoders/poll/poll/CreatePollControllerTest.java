@@ -6,27 +6,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.lecoders.poll.ApiKeyValidator;
-import com.lecoders.poll.BallotRepository;
-import com.lecoders.poll.ClientRepository;
-import com.lecoders.poll.PollController;
-import com.lecoders.poll.PollRepository;
 import com.lecoders.poll.support.MockApiKeys;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
-@WebMvcTest(PollController.class)
-// AI-assisted integration: import the shared key validator used by all endpoints.
-@Import({PollRepository.class, BallotRepository.class, ApiKeyValidator.class,
-        ClientRepository.class})
+// Full application with its own in-memory database (iteration 2 persistent storage);
+// switched from @WebMvcTest by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@SpringBootTest
+@AutoConfigureMockMvc
 class CreatePollControllerTest {
 
     private static final String VALID_POLL = """

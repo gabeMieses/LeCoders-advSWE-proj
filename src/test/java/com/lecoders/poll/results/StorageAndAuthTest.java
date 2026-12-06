@@ -8,9 +8,13 @@ import com.lecoders.poll.Ballot;
 import com.lecoders.poll.BallotRepository;
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -18,10 +22,20 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>AI-generated with OpenAI Codex; integration tested by Haoran (@lek1ma).
  */
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import({PollRepository.class, BallotRepository.class})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class StorageAndAuthTest {
+    @Autowired
+    private BallotRepository ballots;
+
+    @Autowired
+    private PollRepository repository;
+
     @Test
     void ballotsAreImmutableSnapshotsAndPollsAreIsolated() {
-        BallotRepository ballots = new BallotRepository();
         RepositoryRankedBallotStore store = new RepositoryRankedBallotStore(ballots);
         List<Integer> input = new ArrayList<>(List.of(0, 1));
         assertThat(store.findRankings(1)).isEmpty();
@@ -42,7 +56,6 @@ class StorageAndAuthTest {
     @Test
     void pollOptionOrderCannotBeChangedByCaller() {
         List<String> labels = new ArrayList<>(List.of("A", "B"));
-        PollRepository repository = new PollRepository();
         Poll poll = repository.save(new Poll(null, "Question", labels, "key", "borda"));
         labels.clear();
         assertThat(poll.optionIds()).containsExactly(0L, 1L);

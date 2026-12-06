@@ -4,30 +4,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.lecoders.poll.Client;
 import com.lecoders.poll.ClientRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 
 /**
  * Class tests for {@link ClientRepository}: registration, key lookups and concurrent
- * registration. Each test starts from an empty repository.
+ * registration. Each test starts from an empty database.
  *
  * <p>AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
  */
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import(ClientRepository.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class ClientRepositoryTest {
 
+    @Autowired
     private ClientRepository clients;
-
-    @BeforeEach
-    void emptyRepository() {
-        clients = new ClientRepository();
-    }
 
     @Test
     void register_assignsIncreasingIdsStartingAtOne() {
