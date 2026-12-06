@@ -125,3 +125,172 @@ Boundaries, for a poll with n = 3 options: valid ids are 0 to n − 1 = 2.
 | Fraction | `1.9`, `1.0` | 400 "must be a whole number" (not rounded) | CBR `OptionId.fractionOrNonNumber_isRejected[1.9, 1.0]`; CBC `castBallot_fractionalOptionId_returns400InsteadOfRoundingDown` |
 | Not a number | `"1"`, `true`, `[1]` | 400 "must be a whole number" | CBR `OptionId.fractionOrNonNumber_isRejected["1", true, [1]]`; CBC `castBallot_stringOptionId_returns400` |
 | `null` | `[0, null]` | 400 "unknown option id null" | CBR `OptionId.nullEntry_isUnknown`; CBC `castBallot_nullOptionId_returns400` |
+
+---
+
+## Create poll and read poll
+
+`POST /polls`, the `CreatePollRequest.parse` unit that validates its body, the closing-time
+check in `PollController`, `PollRepository`, `GET /polls/{pollId}` and the `PollView` it
+returns.
+
+<!-- AI-generated with Claude Code (Opus 5.5); reviewed by JB Diei. Issue #43. -->
+
+**Test classes**
+
+| Short name | Class | Level | Shared setup and test doubles |
+|---|---|---|---|
+| CPC | `poll/CreatePollControllerTest` | Controller over MockMvc, real repositories | `createPoll(...)` helpers; shared `VALID_POLL` body; keys from `support/MockApiKeys` |
+| CPR | `poll/CreatePollRequestTest` | Unit test of `CreatePollRequest.parse` | `@Nested` group for each input; `body(...)` builds a valid body with one field changed; shared `assertRejected` |
+| CTC | `poll/ClosingTimeControllerTest` | Controller over MockMvc, real repositories | `support/MutableClock`; `@BeforeEach` resets it to 2026-12-10T12:00:00Z |
+| PR | `poll/PollRepositoryTest` | Unit test of `PollRepository` | `@BeforeEach` creates a new, empty repository |
+| RPC | `read/ReadPollControllerTest` | Whole application over MockMvc, real repositories | `support/MutableClock`; `@BeforeEach` resets the clock; `@Nested` group for each input |
+| PV | `read/PollViewTest` | Unit test of `PollView.of` | Fixed poll, owner key and closing instant; no Spring context |
+
+### `POST /polls`: `X-API-Key` header
+
+Checked before the body.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing | no header | 401 | CPC `createPoll_missingApiKey_returns401` |
+| Blank | `"   "` | 401 | CPC `createPoll_blankApiKey_returns401` |
+| Unknown | `not-a-real-key` | 401, even with an invalid closing time | CPC `createPoll_unknownApiKey_returns401`; CTC `Create.invalidKey_isCheckedBeforeClosingTime` |
+| Valid | client A or B | 201; that key becomes the owner | CPC `createPoll_valid_returns201WithPollIdAndOptionIds`, `createPoll_secondClientKey_returns201` |
+
+### `POST /polls`: request body as a whole
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| JSON object with known fields only | `{"question":…,"options":…,"counting_method":…}` | valid | CPR `Body.validObject_isParsed` |
+| Missing or empty body | `""` | 400 "request body is missing or is not valid JSON" | CPC `createPoll_emptyBody_returns400WithCleanMessage` |
+| JSON value that is not an object | `null`, `[]`, `"text"`, `5` | 400 "must be a JSON object" | CPR `Body.javaNull_isRejected`, `Body.nonObjectJson_isRejected[null, [], "text", 5]` |
+| Unknown or misspelled field | `countingMethod`, `Question`, `closingTime`, `extra` | 400 "unknown field '…'" | CPR `Body.unknownOrMisnamedField_isRejectedByName`; CPC `createPoll_camelCaseField_returns400NamingTheField` |
+| Stored options are a copy | caller changes its list afterwards | stored options unchanged and unmodifiable | CPR `Body.options_areCopiedAndUnmodifiable` |
+
+### `POST /polls`: `question`
+
+Boundaries: length 1 to 500 characters, counted after trimming.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing, `null`, empty or only whitespace | absent, `null`, `""`, `"   "` | 400 "question is required" | CPR `Question.missing_isRequired`, `Question.nullOrBlank_isRequired`; CPC `createPoll_missingQuestion_returns400`, `createPoll_blankQuestion_returns400` |
+| Not a string | `123`, `true`, `["Q"]`, `{"text":"Q"}` | 400 "question must be a string" | CPR `Question.nonString_isRejected`; CPC `createPoll_numericQuestion_returns400` |
+| Length 1 (lower boundary) | `"Q"` | valid | CPR `Question.oneCharacter_lowerBoundary_isAccepted` |
+| Length 500 (upper boundary) | 500 × `q` | valid | CPR `Question.atMaxLength_isAccepted` |
+| Length 501 (above upper boundary) | 501 × `q` | 400 "question must be at most 500 characters" | CPR `Question.oneOverMaxLength_isRejected`; CPC `createPoll_questionOverMaxLength_returns400` |
+| Surrounding whitespace | `"  Next map? "` | stored as `"Next map?"` | CPR `Question.surroundingWhitespace_isTrimmed`; CPC `createPoll_paddedQuestionAndOptions_areStoredTrimmed` |
+
+### `POST /polls`: `options` as a whole
+
+Boundaries: 2 to 50 entries.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing or `null` | absent, `null` | 400 "options is required" | CPR `Options.missing_isRequired`, `Options.jsonNull_isRequired`; CPC `createPoll_missingOptions_returns400` |
+| Not an array | `"Dust,Nuke"`, `2`, `{"0":"Dust"}` | 400 "options must be an array of strings" | CPR `Options.nonArray_isRejected` |
+| 0 entries (below) | `[]` | 400 "between 2 and 50 entries, got 0" | CPR `Options.belowMinimumCount_isRejected[0]`; CPC `createPoll_zeroOptions_returns400` |
+| 1 entry (just below lower boundary) | `["Only one"]` | 400 "…, got 1" | CPR `Options.belowMinimumCount_isRejected[1]`; CPC `createPoll_oneOption_returns400` |
+| 2 entries (lower boundary) | `["A","B"]` | valid | CPR `Options.withinCountBoundaries_isAccepted[2]`; CPC `createPoll_eachSupportedCountingMethod_returns201` |
+| 3 entries (just above lower boundary) | `["Dust","Inferno","Nuke"]` | valid; ids 0, 1, 2 | CPR `Options.withinCountBoundaries_isAccepted[3]`; CPC `createPoll_valid_returns201WithPollIdAndOptionIds` |
+| 50 entries (upper boundary) | 50 distinct labels | valid; ids 0 to 49 | CPR `Options.withinCountBoundaries_isAccepted[50]`; CPC `createPoll_fiftyOptions_returns201AndFiftyOneReturns400` |
+| 51 entries (just above upper boundary) | 51 distinct labels | 400 "…, got 51" | CPR `Options.oneOverMaximumCount_isRejected`; CPC `createPoll_fiftyOptions_returns201AndFiftyOneReturns400` |
+| Order | `["C","A","B"]` | kept as sent; an option's id is its position | CPR `Options.order_isKept` |
+
+### `POST /polls`: each option
+
+Boundaries: length 1 to 100 characters, counted after trimming. Duplicates are compared
+after trimming and ignoring letter case.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Not a string | `null`, `1`, `true`, `["A"]` | 400 "option at position N must be a string" | CPR `Option.nonString_isRejectedWithPosition`; CPC `createPoll_nullOption_returns400`, `createPoll_numericOptions_returns400` |
+| Empty or only whitespace | `""`, `"   "` | 400 "option at position N must not be blank" | CPR `Option.blank_isRejectedWithPosition`; CPC `createPoll_blankOption_returns400` |
+| Length 1 (lower boundary) | `"A"` | valid | CPR `Option.oneCharacter_lowerBoundary_isAccepted` |
+| Length 100 (upper boundary) | 100 × `o` | valid | CPR `Option.atMaxLength_isAccepted` |
+| Length 101 (above upper boundary) | 101 × `o` | 400 "must be at most 100 characters" | CPR `Option.oneOverMaxLength_isRejected` |
+| Surrounding whitespace | `" Dust "` | stored as `"Dust"` | CPR `Option.surroundingWhitespace_isTrimmed`; CPC `createPoll_paddedQuestionAndOptions_areStoredTrimmed` |
+| Exact duplicate | `["Tacos","Tacos"]` | 400 "option 'Tacos' is listed more than once" | CPR `Option.duplicateIgnoringSpacesAndCase_isRejected`; CPC `createPoll_duplicateOptions_returns400` |
+| Duplicate apart from padding | `["Tacos","Tacos "]` | 400, same message | CPR `Option.duplicateIgnoringSpacesAndCase_isRejected`; CPC `createPoll_optionsDifferingOnlyByPadding_returns400` |
+| Duplicate apart from case | `["Tacos","tacos"]`, `["Tacos","Pizza"," TACOS"]` | 400, same message | CPR `Option.duplicateIgnoringSpacesAndCase_isRejected`; CPC `createPoll_optionsDifferingOnlyByCase_returns400` |
+
+### `POST /polls`: `counting_method`
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Each supported value | `plurality`, `ranked_choice`, `borda` | valid | CPR `CountingMethod.supportedMethod_isAccepted`; CPC `createPoll_eachSupportedCountingMethod_returns201` |
+| Missing or `null` | absent, `null` | 400 "counting_method is required" | CPR `CountingMethod.missing_isRequired`, `CountingMethod.jsonNull_isRequired`; CPC `createPoll_missingCountingMethod_returns400` |
+| Empty | `""` | 400 "counting_method must be one of [plurality, ranked_choice, borda]" | CPR `CountingMethod.unsupportedOrWrongType_isRejected[""]`; CPC `createPoll_blankCountingMethod_returns400` |
+| Unsupported name | `approval`, `ranked-choice`, `ranked_choiced` | 400, same message | CPR `CountingMethod.unsupportedOrWrongType_isRejected`; CPC `createPoll_unsupportedCountingMethod_returns400` |
+| Supported name in the wrong case or padded | `Plurality`, `BORDA`, `" borda"` | 400, same message | CPR `CountingMethod.unsupportedOrWrongType_isRejected`; CPC `createPoll_wrongCaseCountingMethod_returns400ListingSupportedMethods` |
+| Not a string | `1`, `true` | 400, same message | CPR `CountingMethod.unsupportedOrWrongType_isRejected[1, true]` |
+
+### `POST /polls`: `closing_time`
+
+The shape is checked by `CreatePollRequest`. The value is checked against the clock by
+`PollController`: it must be **strictly after** now, so exactly now is rejected.
+
+| Partition | Example (now = N) | Expected | Tests |
+|---|---|---|---|
+| Missing or `null` | absent, `null` | 201; the poll never closes | CPR `ClosingTime.missing_meansNeverCloses`, `ClosingTime.jsonNull_meansNeverCloses`; CTC `Create.absent_createsPollThatNeverCloses`, `Create.jsonNull_createsPollThatNeverCloses` |
+| Future, UTC | `2026-12-10T18:00:00Z` | 201; echoed unchanged | CPR `ClosingTime.string_isPassedOnUnchanged`; CTC `Create.futureUtcTimestamp_isStoredAndEchoed` |
+| Future, other offset | `2026-12-10T20:30:00+02:00` | 201; echoed in UTC | CTC `Create.otherOffset_isEchoedInUtc` |
+| Fractional seconds | `2026-12-10T18:00:00.250Z` | 201; fraction kept | CTC `Create.fractionalSeconds_areKept` |
+| Just after now (above boundary) | N + 1 ms | 201 | CTC `Create.oneMillisecondAfterNow_isAccepted` |
+| Exactly now (boundary) | N | 400 "closing_time must be in the future" | CTC `Create.exactlyNow_isRejected` |
+| Just before now (below boundary) | N − 1 ms | 400, same message | CTC `Create.oneMillisecondBeforeNow_isRejected` |
+| Far past | `2020-01-01T00:00:00Z` | 400 | CTC `Create.farPast_isRejected` |
+| Not an ISO-8601 timestamp with a zone | `""`, `"   "`, `"tomorrow"`, `"2026-12-10"`, no zone, month 13, space instead of `T` | 400 "closing_time must be an ISO-8601 timestamp with a time zone, …" | CTC `Create.notAnIsoTimestampWithZone_isRejected` |
+| Not a string | `5`, `true`, `[…]`, `{"at":…}` | 400, same message | CPR `ClosingTime.nonString_isRejectedAsInvalidTimestamp`; CTC `Create.jsonObject_isRejectedAsUnreadableBody` |
+
+### `PollRepository`
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Save a new poll (no id) | id `null` | gets the next id; fields kept | PR `save_newPoll_assignsIdAndKeepsFields`, `save_assignsIncreasingIds` |
+| Save a poll that has an id | id `42` | keeps that id | PR `save_pollWithId_keepsThatId` |
+| Delete an existing poll | saved id | removed; returns true | PR `deleteById_existingPoll_removesItAndReturnsTrue` |
+| Delete an unknown poll | unused id | returns false | PR `deleteById_unknownPoll_returnsFalse` |
+| Delete one of several | two saved polls | the other stays | PR `deleteById_leavesOtherPollsInPlace` |
+
+### `GET /polls/{pollId}`: `pollId` path parameter
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Existing poll | id from `POST /polls` | 200 with question, labelled options and status | RPC `PollId.existingPoll_returns200WithQuestionLabelledOptionsAndStatus` |
+| Valid number, no such poll | `999999`, `0`, `-1`, `9223372036854775807` (largest long) | 404 | RPC `PollId.unknownButValidId_returns404` |
+| Deleted poll | id of a deleted poll | 404 | RPC `PollId.deletedPoll_returns404` |
+| Not parseable as a long | `abc`, `1.5`, `9223372036854775808` (largest long + 1), `%20` | 400 | RPC `PollId.notParsableAsLong_returns400` |
+
+### `GET /polls/{pollId}`: `X-API-Key` header
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing | no header | 401 | RPC `ApiKey.missingKey_returns401` |
+| Blank, unknown or retired demo key | `"   "`, `not-a-real-key`, `demo-key-1` | 401 | RPC `ApiKey.blankOrUnknownKey_returns401` |
+| Unknown key on an unknown poll | bad key, poll `999999` | 401, not 404, so it doesn't reveal which polls exist | RPC `ApiKey.unknownKeyOnUnknownPoll_returns401NotRevealingThePollIsMissing` |
+| Owner's key | creator's key | 200; `is_owner` true | RPC `PollId.existingPoll_returns200WithQuestionLabelledOptionsAndStatus`; PV `creatorsKey_isOwner` |
+| Another valid key | a second client's key | 200; `is_owner` false | RPC `ApiKey.anotherClientsKey_canReadButIsNotOwner`; PV `anyOtherKey_isNotOwner` (`null`, `""`, `other-key`, `OWNER-KEY`, `" owner-key"`) |
+| Any key | — | the response never contains the creator's key | RPC `ApiKey.response_neverContainsTheCreatorsKey` |
+
+### `GET /polls/{pollId}`: the poll's closing time
+
+| Partition | Example (closing time C) | Expected | Tests |
+|---|---|---|---|
+| No closing time | never closes | `closing_time` null, `closed` false | PV `noClosingTime_isNullAndNeverClosed` |
+| Future closing time | any offset | shown in UTC; `closed` false | RPC `ClosingTime.futureClosingTime_isShownInUtcAndPollIsOpen`; PV `closingTime_isReportedInUtc` |
+| Just before C (below boundary) | C − 1 ms | `closed` false | RPC `ClosingTime.oneMillisecondBeforeClosing_isOpen`; PV `oneMillisecondBeforeClosing_isOpen` |
+| Exactly at C (boundary) | C | `closed` true | RPC `ClosingTime.exactlyAtClosing_isClosed`; PV `exactlyAtClosing_isClosed` |
+| Just after C (above boundary) | C + 1 ms | `closed` true | PV `oneMillisecondAfterClosing_isClosed` |
+| Well after C | later | still readable (200); `closed` true | RPC `ClosingTime.afterClosing_isStillReadableAndClosed` |
+
+### `GET /polls/{pollId}`: options in the response, and use with other endpoints
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| 2 options (lower boundary) | `["A","B"]` | ids 0 and 1 | PV `twoOptions_lowerBoundary_areNumberedZeroAndOne` |
+| Many options | 5 options | ids follow creation order | PV `manyOptions_keepTheirCreationOrderAsIds` |
+| Option ids shared with other endpoints | read, then vote and count | the ids from the read are the ones ballots and results use | RPC `WithOtherEndpoints.optionIdsFromRead_areTheOnesBallotsAndResultsUse` |
+| Repeated reads | same poll read twice | identical, nothing changes | RPC `WithOtherEndpoints.readingIsSafeAndRepeatable` |
+| Other HTTP methods on the path | `PUT`, `PATCH` | 405 | RPC `WithOtherEndpoints.otherMethodsOnThePollPath_areNotAllowed` |
+| View is immutable | change the options after building | view unchanged | PV `options_cannotBeChangedAfterTheViewIsBuilt`, `copiesIdQuestionAndCountingMethod` |

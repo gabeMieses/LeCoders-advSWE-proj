@@ -298,12 +298,15 @@ for every later call.
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `question` | string | yes | Must not be missing, `null`, empty or only whitespace |
-| `options` | array of string | yes | At least 2 entries; every entry non-blank; no duplicates (exact string match) |
-| `counting_method` | string | yes | Exactly one of `plurality`, `ranked_choice`, `borda` (case-sensitive) |
+| `question` | string | yes | Must be a JSON string (a number such as `123` is rejected). Leading and trailing whitespace is removed and the trimmed text is what is stored. After trimming it must not be empty and must be at most 500 characters |
+| `options` | array of string | yes | Between 2 and 50 entries, kept in the order sent (an option's id is its position). Every entry must be a JSON string (not a number or `null`); it is trimmed, and after trimming must not be empty and must be at most 100 characters. No two entries may be the same **ignoring surrounding whitespace and letter case**, so `["Tacos","tacos "]` is rejected |
+| `counting_method` | string | yes | Exactly one of `plurality`, `ranked_choice`, `borda`: lower case, no surrounding spaces |
 | `closing_time` | string | no | When the poll stops accepting ballots. An ISO-8601 timestamp **with a time zone or offset**, such as `2026-12-10T18:00:00Z` or `2026-12-10T20:00:00+02:00`; fractional seconds are allowed. Must be **strictly in the future** when the poll is created. Leave it out, or send `null`, for a poll that never closes |
 
-Unknown fields are ignored.
+The body must be a JSON object containing **only** these four fields. Any other field,
+including a differently spelled one such as `countingMethod`, is rejected with
+`400 unknown field '<name>'; expected only question, options, counting_method and
+closing_time`. Values are never converted between types.
 
 A poll is **closed from its closing time onwards**: a ballot that arrives exactly at the
 closing time is already refused. The service compares against its own clock (UTC), not the
@@ -352,7 +355,7 @@ curl -s -X POST http://localhost:8080/polls \
 | Code | When |
 |---|---|
 | 201 | Poll created |
-| 400 | `question` missing or blank; `options` missing, fewer than 2 entries, containing a blank or `null` entry, or containing duplicates; `counting_method` missing, blank or not one of the three supported values; `closing_time` not an ISO-8601 timestamp with a time zone (`closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z`), or not in the future (`closing_time must be in the future`); or the body is not parseable JSON |
+| 400 | The body is missing, not parseable JSON, or not a JSON object; the body has a field other than the four above; `question` missing, blank, not a string, or over 500 characters after trimming; `options` missing, not an array, or with fewer than 2 or more than 50 entries; an option that is not a string, blank, over 100 characters after trimming, or a duplicate of an earlier one ignoring spaces and case; `counting_method` missing or not exactly one of the three supported values; `closing_time` not a string or not an ISO-8601 timestamp with a time zone (`closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z`), or not in the future (`closing_time must be in the future`). Each problem has its own message, for example `question must be a string` or `option 'Tacos' is listed more than once` |
 | 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured) |
 | 405 | Another method used on `/polls`, for example `GET` |
 | 415 | Body sent without `Content-Type: application/json` |
@@ -388,7 +391,7 @@ not have to list every option.
 
 The body must be a JSON object containing **only** these two fields. Any other field,
 including a differently spelled one such as `voterId` or `rankedOptionIds`, is rejected
-with `400 unknown field '<name>'; expected only voter_id and ranked_option_ids`. Unlike
+with `400 unknown field '<name>'; expected only voter_id and ranked_option_ids`. Like
 `POST /polls`, this endpoint never ignores fields or converts values between types.
 
 **Example request**
@@ -899,12 +902,14 @@ curl -s -X POST http://localhost:8080/polls -H "X-API-Key: $API_KEY" \
 ```
 
 ```json
-{"timestamp":"2026-10-27T01:35:55.776+00:00","status":400,"error":"Bad Request","message":"question, at least 2 distinct non-blank options, and a counting_method of [borda, plurality, ranked_choice] are required","path":"/polls"}
+{"timestamp":"2026-10-27T01:35:55.776+00:00","status":400,"error":"Bad Request","message":"options must contain between 2 and 50 entries, got 1","path":"/polls"}
 ```
 
-**Why:** an election needs at least two choices, so `options.size() < 2` is refused. Duplicate
-options (`["Tacos","Tacos"]`) and blank options (`["A"," "]`) are refused for the same reason:
-they would produce two option ids that mean the same thing, or one that means nothing.
+**Why:** an election needs at least two choices, so fewer than 2 options is refused. Duplicate
+options (`["Tacos","Tacos"]`, and also `["Tacos","tacos "]`) and blank options (`["A"," "]`) are
+refused for the same reason: they would produce two option ids that mean the same thing, or
+one that means nothing. Each gets its own message, such as `option 'tacos' is listed more
+than once` or `option at position 1 must not be blank`.
 
 ### 4. An option id belonging to a different poll — `400`
 
