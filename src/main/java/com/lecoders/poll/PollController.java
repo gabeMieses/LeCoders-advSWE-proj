@@ -1,6 +1,5 @@
 package com.lecoders.poll;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -8,11 +7,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -36,17 +32,6 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 public class PollController {
-
-    record CreatePollRequest(
-            String question,
-            List<String> options,
-            @JsonProperty("counting_method") String countingMethod,
-            // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
-            @JsonProperty("closing_time") String closingTime) {
-    }
-
-    private static final Set<String> COUNTING_METHODS =
-            Set.of("plurality", "ranked_choice", "borda");
 
     private final PollRepository polls;
     private final BallotRepository ballots;
@@ -80,26 +65,22 @@ public class PollController {
      * <p>Optional {@code closing_time} AI-generated with Claude Code (Opus 5.5); reviewed and
      * tested by Gabriel Mieses.
      *
+     * <p>Strict body validation via {@link CreatePollRequest#parse}, with a separate message
+     * for each problem, AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+     * JB Diei.
+     *
      * @param apiKey API key of the client program
-     * @param request the poll's question, options, counting method and optional closing time
+     * @param body raw JSON body with the question, options, counting method and optional
+     *     closing time
      * @return the new poll's id, zero-based option ids and closing time (null if none)
      */
     @PostMapping("/polls")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> createPoll(
             @RequestHeader(value = "X-API-Key", required = false) String apiKey,
-            @RequestBody CreatePollRequest request) {
+            @RequestBody JsonNode body) {
         apiKeys.requireValid(apiKey);
-        if (isBlank(request.question())
-                || request.options() == null || request.options().size() < 2
-                || isBlank(request.countingMethod())
-                || !COUNTING_METHODS.contains(request.countingMethod())
-                || new HashSet<>(request.options()).size() != request.options().size()
-                || request.options().stream().anyMatch(PollController::isBlank)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "question, at least 2 distinct non-blank options, and a counting_method of "
-                            + COUNTING_METHODS + " are required");
-        }
+        CreatePollRequest request = CreatePollRequest.parse(body);
         Instant closingTime = parseClosingTime(request.closingTime());
         Poll poll = polls.save(new Poll(null, request.question(), request.options(), apiKey,
                 request.countingMethod(), closingTime));
@@ -238,17 +219,13 @@ public class PollController {
         try {
             closingTime = OffsetDateTime.parse(value).toInstant();
         } catch (DateTimeParseException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "closing_time must be an "
-                    + "ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z", e);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    CreatePollRequest.CLOSING_TIME_FORMAT_MESSAGE, e);
         }
         if (!closingTime.isAfter(clock.instant())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "closing_time must be in the future");
         }
         return closingTime;
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }
