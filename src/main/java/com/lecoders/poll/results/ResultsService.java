@@ -66,20 +66,25 @@ public class ResultsService {
         // Closing-time fields AI-generated with Claude Code (Opus 5.5); reviewed and tested by
         // Gabriel Mieses.
         return new ResultResponse(pollId, method.wireName(), count.winningOptionId(),
-                count.counts(), count.totalBallots(), count.rounds(),
+                count.tiedOptionIds(), count.counts(), count.totalBallots(), count.rounds(),
                 poll.closingTime() == null ? null : poll.closingTime().toString(),
                 poll.isClosedAt(clock.instant()));
     }
 
     /**
-     * JSON response fields are shared across all three counting methods. {@code closing_time}
-     * is null for a poll that never closes; {@code closed} tells clients whether the result is
-     * final.
+     * JSON response fields are shared across all three counting methods.
+     * {@code winning_option_id} is null when there are no ballots or the top options are
+     * tied, and {@code tied_option_ids} then lists the tied options (empty otherwise).
+     * {@code closing_time} is null for a poll that never closes; {@code closed} tells clients
+     * whether the result is final.
      */
     public record ResultResponse(
             @JsonProperty("poll_id") long pollId,
             @JsonProperty("counting_method") String countingMethod,
             @JsonProperty("winning_option_id") Long winningOptionId,
+            // Tie field AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+            // Gabriel Mieses.
+            @JsonProperty("tied_option_ids") List<Long> tiedOptionIds,
             Map<Long, Long> counts,
             @JsonProperty("total_ballots") long totalBallots,
             List<CountResult.Round> rounds,
@@ -94,6 +99,7 @@ public class ResultsService {
          * (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
          */
         public ResultResponse {
+            tiedOptionIds = List.copyOf(tiedOptionIds);
             counts = Map.copyOf(counts);
             rounds = List.copyOf(rounds);
         }

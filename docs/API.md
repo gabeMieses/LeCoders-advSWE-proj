@@ -13,6 +13,10 @@
      closed fields in every example response) AI-generated with Claude Code (Opus 5.5);
      reviewed and tested by Gabriel Mieses. -->
 
+<!-- Tie documentation (the Ties section, tied_option_ids in the results field table and in
+     every example response, and the tied plurality example in the walkthrough) AI-generated
+     with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses. -->
+
 Complete reference for the poll service's HTTP API: authentication, the error body, every
 endpoint, the order calls must be made in, and worked examples of correct use and misuse.
 
@@ -464,14 +468,15 @@ curl -s -X GET 'http://localhost:8080/polls/4/results?counting_method=borda' \
 **Example success response** — `200 OK`
 
 ```json
-{"poll_id":4,"counting_method":"borda","winning_option_id":1,"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":4,"counting_method":"borda","winning_option_id":1,"tied_option_ids":[],"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
 ```
 
 | Field | Meaning |
 |---|---|
 | `poll_id` | The poll that was counted |
 | `counting_method` | The method actually applied, echoed back |
-| `winning_option_id` | The winning option id, or `null` when there is no winner |
+| `winning_option_id` | The winning option id, or `null` when there is no winner: no ballots yet, or a tie |
+| `tied_option_ids` | The options tied for the win, in ascending id order, when there is a tie; `[]` otherwise (including when there are no ballots) |
 | `counts` | Option id to score. **Votes** for plurality and ranked choice, **points** for Borda. JSON object keys are strings |
 | `total_ballots` | How many ballots were counted, including exhausted ones |
 | `rounds` | Ranked-choice rounds, in order. Always `[]` for plurality and Borda |
@@ -508,13 +513,24 @@ fewer total points. The option with the most points wins.
 
 #### Ties
 
-Ties are broken deterministically by option id, never by input order or insertion order:
+A tie is reported, never decided by option id:
 
-- **Winning a round or a count:** among options with the equal highest score, the **lowest**
-  option id wins. With one vote for option `0` and one for option `1`, plurality reports
-  `{"0":1,"1":1}` and `winning_option_id: 0`.
-- **Being eliminated in ranked choice:** among options with the equal lowest count, the
-  **highest** option id is eliminated, which preserves the lower-id preference above.
+- **Tie for the win.** When two or more options share the highest score, there is no winner:
+  `winning_option_id` is `null` and `tied_option_ids` lists the tied options in ascending id
+  order. With one plurality vote for option `0` and one for option `1`, the result is
+  `"winning_option_id":null,"tied_option_ids":[0,1]` with `counts` `{"0":1,"1":1}`.
+- **Ranked choice, everyone level.** If, in any round, no option has a majority and every
+  option still in the count has the same number of votes (for example 2–2 in the last two,
+  or 2–2–2 in the first round), counting stops in that round with no elimination, and those
+  options are reported as tied.
+- **Ranked choice, tie for last place.** When some options are ahead but several share the
+  fewest votes, one of them must still be eliminated. The earlier rounds decide, most
+  recent first: the tied option that had **fewer votes in the latest earlier round where
+  they differed** is eliminated. Only if they were level in every earlier round, including
+  in round 1 where there is no earlier round, is the **highest** option id eliminated. Check
+  `rounds` to see which option was eliminated in each round.
+
+A clear winner always has `"tied_option_ids":[]`, even when lower places are tied.
 
 #### When there are no ballots
 
@@ -522,10 +538,11 @@ For all three methods, a poll with no ballots returns `200` with no winner rathe
 error:
 
 ```json
-{"poll_id":6,"counting_method":"ranked_choice","winning_option_id":null,"counts":{"0":0,"1":0},"total_ballots":0,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":6,"counting_method":"ranked_choice","winning_option_id":null,"tied_option_ids":[],"counts":{"0":0,"1":0},"total_ballots":0,"rounds":[],"closing_time":null,"closed":false}
 ```
 
-`winning_option_id` is `null`, every option is present in `counts` with `0`,
+`winning_option_id` is `null`, `tied_option_ids` is `[]` (no ballots is not a tie), every
+option is present in `counts` with `0`,
 `total_ballots` is `0`, and `rounds` is empty even for ranked choice.
 
 **Side effects:** none. Nothing is stored, updated or deleted.
@@ -752,9 +769,9 @@ curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/4/results?counting
 ```
 
 ```json
-{"poll_id":4,"counting_method":"plurality","winning_option_id":1,"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
-{"poll_id":4,"counting_method":"borda","winning_option_id":1,"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
-{"poll_id":4,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":1,"1":3,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":null,"closed":false}
+{"poll_id":4,"counting_method":"plurality","winning_option_id":1,"tied_option_ids":[],"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":4,"counting_method":"borda","winning_option_id":1,"tied_option_ids":[],"counts":{"0":4,"1":8,"2":3},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":4,"counting_method":"ranked_choice","winning_option_id":1,"tied_option_ids":[],"counts":{"0":1,"1":3,"2":1},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":1,"1":3,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":null,"closed":false}
 ```
 
 Pizza (`1`) wins under all three. Plurality counts only first choices (3 of 5). Borda gives
@@ -815,7 +832,7 @@ curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/5/results?counting
 ```
 
 ```json
-{"poll_id":5,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":2,"1":3},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":2,"1":2,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":2},{"round":2,"counts":{"0":2,"1":3},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":null,"closed":false}
+{"poll_id":5,"counting_method":"ranked_choice","winning_option_id":1,"tied_option_ids":[],"counts":{"0":2,"1":3},"total_ballots":5,"rounds":[{"round":1,"counts":{"0":2,"1":2,"2":1},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":2},{"round":2,"counts":{"0":2,"1":3},"active_ballots":5,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":null,"closed":false}
 ```
 
 Round 1 splits 2–2–1 with no option above half of 5, so Cookies (`2`), the lowest, is
@@ -830,12 +847,12 @@ curl -s -H "X-API-Key: $API_KEY" 'http://localhost:8080/polls/5/results?counting
 ```
 
 ```json
-{"poll_id":5,"counting_method":"plurality","winning_option_id":0,"counts":{"0":2,"1":2,"2":1},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
+{"poll_id":5,"counting_method":"plurality","winning_option_id":null,"tied_option_ids":[0,1],"counts":{"0":2,"1":2,"2":1},"total_ballots":5,"rounds":[],"closing_time":null,"closed":false}
 ```
 
-Plurality gives a different winner: Chips (`0`) and Fruit (`1`) tie on first choices at 2
-each, and the tie goes to the lower option id. This is why `counting_method` is a required,
-explicit parameter.
+Plurality gives a different answer: Chips (`0`) and Fruit (`1`) tie on first choices at 2
+each, so there is no winner and `tied_option_ids` lists both. This is why `counting_method`
+is a required, explicit parameter.
 
 ---
 
@@ -1069,7 +1086,7 @@ stored. Ballots cast before then still count, and results stay readable, now wit
 `"closed":true`:
 
 ```json
-{"poll_id":1,"counting_method":"ranked_choice","winning_option_id":1,"counts":{"0":0,"2":0,"1":1},"total_ballots":1,"rounds":[{"round":1,"counts":{"0":0,"2":0,"1":1},"active_ballots":1,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":"2026-12-05T04:41:17Z","closed":true}
+{"poll_id":1,"counting_method":"ranked_choice","winning_option_id":1,"tied_option_ids":[],"counts":{"0":0,"2":0,"1":1},"total_ballots":1,"rounds":[{"round":1,"counts":{"0":0,"2":0,"1":1},"active_ballots":1,"exhausted_ballots":0,"eliminated_option_id":null}],"closing_time":"2026-12-05T04:41:17Z","closed":true}
 ```
 
 ### 14. A closing time in the past, or without a time zone — `400`
