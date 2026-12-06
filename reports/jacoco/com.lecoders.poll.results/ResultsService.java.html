@@ -66,20 +66,25 @@ public class ResultsService {
         // Closing-time fields AI-generated with Claude Code (Opus 5.5); reviewed and tested by
         // Gabriel Mieses.
 <span class="fc" id="L68">        return new ResultResponse(pollId, method.wireName(), count.winningOptionId(),</span>
-<span class="fc" id="L69">                count.counts(), count.totalBallots(), count.rounds(),</span>
+<span class="fc" id="L69">                count.tiedOptionIds(), count.counts(), count.totalBallots(), count.rounds(),</span>
 <span class="fc bfc" id="L70" title="All 2 branches covered.">                poll.closingTime() == null ? null : poll.closingTime().toString(),</span>
 <span class="fc" id="L71">                poll.isClosedAt(clock.instant()));</span>
     }
 
     /**
-     * JSON response fields are shared across all three counting methods. {@code closing_time}
-     * is null for a poll that never closes; {@code closed} tells clients whether the result is
-     * final.
+     * JSON response fields are shared across all three counting methods.
+     * {@code winning_option_id} is null when there are no ballots or the top options are
+     * tied, and {@code tied_option_ids} then lists the tied options (empty otherwise).
+     * {@code closing_time} is null for a poll that never closes; {@code closed} tells clients
+     * whether the result is final.
      */
     public record ResultResponse(
             @JsonProperty(&quot;poll_id&quot;) long pollId,
             @JsonProperty(&quot;counting_method&quot;) String countingMethod,
             @JsonProperty(&quot;winning_option_id&quot;) Long winningOptionId,
+            // Tie field AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+            // Gabriel Mieses.
+            @JsonProperty(&quot;tied_option_ids&quot;) List&lt;Long&gt; tiedOptionIds,
             Map&lt;Long, Long&gt; counts,
             @JsonProperty(&quot;total_ballots&quot;) long totalBallots,
             List&lt;CountResult.Round&gt; rounds,
@@ -93,10 +98,11 @@ public class ResultsService {
          * &lt;p&gt;Fix for SpotBugs EI_EXPOSE_REP / EI_EXPOSE_REP2. AI-generated with Claude
          * (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
          */
-<span class="fc" id="L96">        public ResultResponse {</span>
-<span class="fc" id="L97">            counts = Map.copyOf(counts);</span>
-<span class="fc" id="L98">            rounds = List.copyOf(rounds);</span>
-<span class="fc" id="L99">        }</span>
+<span class="fc" id="L101">        public ResultResponse {</span>
+<span class="fc" id="L102">            tiedOptionIds = List.copyOf(tiedOptionIds);</span>
+<span class="fc" id="L103">            counts = Map.copyOf(counts);</span>
+<span class="fc" id="L104">            rounds = List.copyOf(rounds);</span>
+<span class="fc" id="L105">        }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

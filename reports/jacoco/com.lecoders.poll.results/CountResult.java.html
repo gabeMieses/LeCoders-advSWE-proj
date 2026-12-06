@@ -11,15 +11,18 @@ import java.util.Map;
  */
 public record CountResult(
         @JsonProperty(&quot;winning_option_id&quot;) Long winningOptionId,
+        // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+        @JsonProperty(&quot;tied_option_ids&quot;) List&lt;Long&gt; tiedOptionIds,
         Map&lt;Long, Long&gt; counts,
         @JsonProperty(&quot;total_ballots&quot;) long totalBallots,
         List&lt;Round&gt; rounds) {
 
     /** Takes defensive copies so callers cannot alter an already computed result. */
-<span class="fc" id="L19">    public CountResult {</span>
-<span class="fc" id="L20">        counts = Map.copyOf(counts);</span>
-<span class="fc" id="L21">        rounds = List.copyOf(rounds);</span>
-<span class="fc" id="L22">    }</span>
+<span class="fc" id="L21">    public CountResult {</span>
+<span class="fc" id="L22">        tiedOptionIds = List.copyOf(tiedOptionIds);</span>
+<span class="fc" id="L23">        counts = Map.copyOf(counts);</span>
+<span class="fc" id="L24">        rounds = List.copyOf(rounds);</span>
+<span class="fc" id="L25">    }</span>
 
     /** Counts include only candidates active at the start of this round. */
     public record Round(
@@ -30,9 +33,9 @@ public record CountResult(
             @JsonProperty(&quot;eliminated_option_id&quot;) Long eliminatedOptionId) {
 
         /** Preserves the round independently of later rounds. */
-<span class="fc" id="L33">        public Round {</span>
-<span class="fc" id="L34">            counts = Map.copyOf(counts);</span>
-<span class="fc" id="L35">        }</span>
+<span class="fc" id="L36">        public Round {</span>
+<span class="fc" id="L37">            counts = Map.copyOf(counts);</span>
+<span class="fc" id="L38">        }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -46,6 +46,7 @@ Roles below are taken from the git history and the per-task AI usage docs in
 | 11 | — | Results can return **500** when stored ballot data is inconsistent with the poll's options. | Inconsistent stored data is a fault in the service, not in the client's request, so `ResultsService` maps that `IllegalArgumentException` to 500 rather than 400. Not reachable through the public API in iteration 1; covered only by a mocked unit test. |
 | 12 | API keys are validated (no way to obtain one was specified) | Clients obtain keys by registering with **`POST /clients`**, which returns a unique random key per client **instance**. No keys are committed in the configuration; polls record the creating key and ballots the submitting key. | The proposal never said how a client gets a key. Registration lets any number of instances of the same client program run at once, on different machines, and be told apart by key (an iteration 2 requirement), and it keeps secrets out of the repository. |
 | 13 | — | Adds **`GET /polls/{pollId}`**, which returns a poll's question, labelled options, counting method and open/closed status, plus `is_owner` for the caller. | Without it, a client instance that joins a poll another instance created (or loses the create response) cannot show voters what they are choosing between, which the multi-instance client in iteration 2 needs. It never returns the creator's key. |
+| 14 | — | **Ties are reported, not broken.** When options share the top score, `winning_option_id` is `null` and the new `tied_option_ids` lists them. In ranked choice a tie for last place is settled by the earlier rounds, and only by the highest option id if they were level in every round. | Before, a tie silently went to the lowest option id, so a 1–1 vote looked like a win. An id says nothing about voters' preferences, so for an election service a tie must be visible to the client. |
 
 ---
 
@@ -231,7 +232,7 @@ mvn test     # tests plus the coverage report
 mvn verify   # tests, then Checkstyle and the branch-coverage gate
 ```
 
-The suite has **396 tests**. The test classes are:
+The suite has **416 tests**. The test classes are:
 
 | Test class | Tests | What it covers |
 |---|---|---|
@@ -241,7 +242,7 @@ The suite has **396 tests**. The test classes are:
 | `ballot/BallotRepositoryTest` | 8 | `BallotRepository` directly: `saveIfFirstVote` id assignment and one-vote-per-poll enforcement, the same voter on different polls, and `deleteByPollId` removing only that poll's ballots and forgetting its voters |
 | `delete/DeletePollControllerTest` | 8 | `DELETE /polls/{pollId}` with both repositories replaced by Mockito mocks: the 200 response body, that the poll is deleted *before* its ballots, 401 for a non-owner/missing/blank/unknown key, 404 for an unknown poll, 400 for a non-numeric id, and that rejected calls delete nothing |
 | `delete/DeletePollFlowTest` | 4 | Delete against the real in-memory repositories: `ballots_deleted` counts, and that after deletion casting a ballot and deleting again both 404 while a non-owner's failed delete leaves the poll usable |
-| `results/CountingAlgorithmsTest` | 39 | `CountingAlgorithms` as pure functions: hand-calculated plurality, Borda and multi-round ranked-choice elections, exhausted ballots, immediate majorities, id-based tie-breaking, and rejection of invalid options, rankings and methods; iteration 2 adds partition and boundary cases (majority just below, at and above half, a tie for last place, exhausted ballots, two-option polls, one-ballot and partial rankings, empty polls, each invalid option and ranking partition) and checks every method against the shared `ResultsTestFixtures` elections |
+| `results/CountingAlgorithmsTest` | 39 | `CountingAlgorithms` as pure functions: hand-calculated plurality, Borda and multi-round ranked-choice elections, exhausted ballots, immediate majorities, tie handling, and rejection of invalid options, rankings and methods; iteration 2 adds partition and boundary cases (majority just below, at and above half, a three-way first-round tie, a tie for last place, exhausted ballots, two-option polls, one-ballot and partial rankings, empty polls, each invalid option and ranking partition) and checks every method against the shared `ResultsTestFixtures` elections |
 | `results/ResultsServiceTest` | 34 | `ResultsService` with a mocked repository and ballot store: method validated before storage is touched, 404 for an unknown poll, the requested method honoured over the stored one, and corrupt stored data mapped to 500; iteration 2 adds partitions of the method input (invalid methods never touch storage), absent poll ids, empty polls and corrupt stored rankings |
 | `results/ResultsHttpTest` | 8 | Full-stack HTTP: create, cast and count over a real port for all three methods, ranked-choice rounds, an empty poll, 400/401/404 handling, that rejected ballots do not change results, and that deleting one poll does not affect another |
 | `results/StorageAndAuthTest` | 3 | Storage and auth invariants: ballot snapshots are immutable and isolated per poll, a caller cannot mutate a saved poll's option order, and an empty key list denies everyone |
@@ -255,6 +256,8 @@ The suite has **396 tests**. The test classes are:
 | `results/CountingMethodTest` | 13 | Partitions of the `counting_method` wire value: the three exact valid names, and missing, empty, wrong-case, whitespace-padded and unknown values |
 | `results/ResultsControllerPartitionsTest` | 18 | `GET /polls/{pollId}/results` input partitions through Spring MVC with the real service and repositories (no test doubles): ten invalid `counting_method` values on an existing poll (400), non-numeric and overflowing poll ids (400), and representable but unknown poll ids (404) |
 | `results/ResultsIntegrationTest` | 5 | Internal integration of the real in-memory repositories, ballot store and `ResultsService` (no test doubles): reuses the hand-calculated elections from `ResultsTestFixtures` that the unit tests check, and checks deletion, isolation between polls, and that new ballots do not change earlier results |
+| `results/TieHandlingTest` | 17 | Ties in `CountingAlgorithms`: no ballots (no winner, no tie), a clear winner with lower places tied, two- and three-way ties for first in plurality, a Borda tie on points while plurality has a winner, ranked-choice ties in round 1 and in the final round, last-place ties settled by the most recent earlier round that differs, and the highest-id fallback when they were level in every round |
+| `results/TieResultsHttpTest` | 3 | Ties through the whole application and the results JSON: `winning_option_id` is `null` and `tied_option_ids` lists the tied options for plurality and ranked choice, a third ballot breaks the tie, and an empty poll has `[]` |
 | `client/RegisterClientRequestTest` | 28 | Unit tests of `RegisterClientRequest.parse`, grouped with `@Nested` classes by input (body, `client_name`): non-object bodies, unknown fields, missing/`null`/blank/non-string names, trimming, non-ASCII names, and the length boundaries 1, 100, 101 and 100-only-after-trimming |
 | `client/ClientRepositoryTest` | 11 | Class tests of `ClientRepository`: increasing ids, random UUID keys, the same name registered twice as two instances, exact and case-sensitive key lookup, null/blank/unknown keys, and 500 concurrent registrations all getting unique ids and keys |
 | `client/ApiKeyValidatorTest` | 11 | Class tests of `ApiKeyValidator` with a real `ClientRepository`: registered keys (including ones registered after the validator was built), pre-configured keys alongside them, and missing, blank, never-issued and old demo keys rejected with 401 |
@@ -314,13 +317,13 @@ run of the full build.
 | CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
 These were produced by the most recent local run of `mvn clean verify` followed by the
-Newman command above (5 December 2026, with client registration and `GET /polls/{pollId}`), which reported:
+Newman command above (5 December 2026, with client registration, `GET /polls/{pollId}` and tie handling), which reported:
 
-- **396 tests, 0 failures** and `BUILD SUCCESS`
+- **416 tests, 0 failures** and `BUILD SUCCESS`
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
-- **Branch coverage 170 of 174 = 97.70%**, against the 80% gate in `pom.xml`
-  (lines 334/337 = 99.11%, instructions 1723/1731 = 99.54%)
+- **Branch coverage 186 of 188 = 98.94%**, against the 80% gate in `pom.xml`
+  (lines 345/348 = 99.14%, instructions 1846/1852 = 99.68%)
 - **112 Postman requests, 202 assertions, 0 failures**
 
 Open `reports/jacoco/index.html` in a browser for the per-class breakdown. CI produces the
@@ -373,9 +376,10 @@ cast-ballot and build-tooling branches.
 | **OpenAI Codex** desktop, model recorded as `gpt-6-astra` — Haoran Guo | The whole `results` package (`CountingAlgorithms`, `CountingMethod`, `CountResult`, `ResultsService`, `ResultsController`, `RankedBallotStore`, `RepositoryRankedBallotStore`); the shared `ApiKeyValidator`; defensive copies in `Poll` and `Ballot`; snapshot reads and `synchronized` changes in `BallotRepository`; shared-key wiring and option-id adaptation in `PollController`; `CountingAlgorithmsTest`, `ResultsServiceTest`, `ResultsHttpTest`, `StorageAndAuthTest` | Summarized in `Haoran-ai-usage.md` rather than quoted: inspect the assignment, issue and teammates' code; build on existing team decisions and propose rules where requirements were incomplete; adapt to the shared repository and resolve conflicts with the delete endpoint | **30,054,290** total (457,750 input not cached, 29,514,752 cached input, 81,788 output) |
 | **Cursor Agent**, model Claude Opus 5 — Aliasgar Sakarwala | The Checkstyle, JaCoCo and test-dependency wiring in `pom.xml`; the Checkstyle violations fixed in `PollApplication`; this README and `docs/API.md`; the Postman collection and environment under `postman/`; `server.error.include-message=always`; the Checkstyle, JaCoCo and Newman reports under `reports/` | *"I want to add some new additions to the current pom xml file, for it to look like … Is this good? if so make the changes"*, *"Fix all the checkstyle errrors being caused"*, *"Document ONLY what the code actually does. Exact paths, HTTP methods, header names, JSON field names (exact spelling/casing), status codes and error messages must come from the code."* and *"One folder per endpoint. Cover the success path and every misuse case in docs/API.md. Each request has pm.test scripts asserting status code and key response fields."* | Not recorded: Cursor did not expose a session token total (see `as8199-Ai-usage.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Poll closing times: `closing_time` in `Poll`, `PollRepository.save`, `PollController` (create and cast), `ResultsService` and the `Clock` bean in `PollApplication`; `MutableClock`, `PollClosingTimeTest`, `ClosingTimeControllerTest`, `ResultsClosingTimeTest`, `ClosingTimeHttpTest`; Postman folder 5; the closing-time parts of `docs/API.md` and this README | *"so the code doesn't have closing times? If so, maybe i should work to do that, before the client"* and *"in this new branch i just put you on, implement the closing times please. Be sure to document AI usage, and figure out the estimated tokens yourself"* | **12,318,065** measured, about **14,420,000** estimated in total for the task (see `gm3132-closing-times.md`) |
+| **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Tie handling: `tied_option_ids` and the tie rules in `CountingAlgorithms`, `CountResult` and `ResultsService`; `TieHandlingTest`, `TieResultsHttpTest` and the updated tie expectations in `CountingAlgorithmsTest` and `ResultsIntegrationTest`; the Postman tie checks; the Ties section of `docs/API.md` and change 14 in this README | *"Fix the tie logic"*, after a codebase review | **7,181,740** measured, about **8,300,000** estimated in total for the task (see `gm3132-ties.md`) |
 
 Per-task write-ups, including each author's own recorded session token totals, are in
-`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`,
+`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `gm3132-ties.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`,
 `Haoran-ai-usage.md` and `as8199-Ai-usage.md`. The counts above are each author's **whole session**, not just the
 task named in the row, and they are not directly comparable: the Claude Code totals count
 cache reads (which dominate them) while the Codex total counts cached input separately.

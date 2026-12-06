@@ -76,7 +76,10 @@ class ResultsIntegrationTest {
         assertThat(single.winningOptionId()).isEqualTo(1L);
         assertThat(single.counts()).isEqualTo(Map.of(0L, 0L, 1L, 1L, 2L, 0L));
         assertThat(tied.totalBallots()).isEqualTo(2);
-        assertThat(tied.winningOptionId()).isEqualTo(0L);
+        // A 1-1 tie has no winner.
+        // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+        assertThat(tied.winningOptionId()).isNull();
+        assertThat(tied.tiedOptionIds()).containsExactly(0L, 1L);
         assertThat(tied.counts()).isEqualTo(Map.of(0L, 1L, 1L, 1L, 2L, 0L));
     }
 
