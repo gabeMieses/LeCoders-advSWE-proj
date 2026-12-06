@@ -294,3 +294,166 @@ The shape is checked by `CreatePollRequest`. The value is checked against the cl
 | Repeated reads | same poll read twice | identical, nothing changes | RPC `WithOtherEndpoints.readingIsSafeAndRepeatable` |
 | Other HTTP methods on the path | `PUT`, `PATCH` | 405 | RPC `WithOtherEndpoints.otherMethodsOnThePollPath_areNotAllowed` |
 | View is immutable | change the options after building | view unchanged | PV `options_cannotBeChangedAfterTheViewIsBuilt`, `copiesIdQuestionAndCountingMethod` |
+
+---
+
+## Delete poll
+
+`DELETE /polls/{pollId}`, and the repository units it calls: `PollRepository.deleteById` and
+`BallotRepository.deleteByPollId`.
+
+<!-- AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). Issue #45. -->
+
+**Test classes**
+
+| Short name | Class | Level | Shared setup and test doubles |
+|---|---|---|---|
+| DPC | `delete/DeletePollControllerTest` | Controller over MockMvc, repositories **mocked** with Mockito | `@BeforeEach` stubs poll 5 owned by client A with 3 ballots; `verifyNothingDeleted()` checks the mocks were never asked to delete |
+| DPF | `delete/DeletePollFlowTest` | Controller over MockMvc, **real** repositories (the success, wrong-owner and unknown-poll cases of DPC again, with the mocks replaced by real repositories) | `@BeforeEach` creates a 3-option poll owned by client A with 2 ballots |
+| DPP | `delete/DeletePollPartitionsTest` | Whole application, real repositories | `support/MutableClock` replaces the clock (reset in `@BeforeEach`); `@Nested` groups per input |
+| PR | `poll/PollRepositoryTest` | Unit test of `PollRepository` | New empty repository per test |
+| BR | `ballot/BallotRepositoryTest` | Unit test of `BallotRepository` | New empty repository per test |
+| RCF | `client/RegisteredClientFlowTest` | Whole application, **no pre-configured keys** | Keys come only from `POST /clients` |
+
+Inputs are checked in this order, so each partition below assumes the earlier inputs are
+valid: `X-API-Key` is a known key, then `pollId` names a poll, then the key owns that poll.
+
+### `X-API-Key` header
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing | no header | 401, nothing deleted | DPC `deletePoll_missingApiKey_returns401AndDeletesNothing` |
+| Blank | `"   "` | 401 | DPC `deletePoll_blankApiKey_returns401` |
+| Unknown | `not-a-real-key` | 401, poll never looked up | DPC `deletePoll_unknownApiKey_returns401WithoutLookingUpPoll` |
+| Unknown key, unknown poll | `not-a-real-key`, poll `999999` | 401, not 404 (does not reveal whether the poll exists) | DPP `ApiKey.unknownKeyOnUnknownPoll_returns401NotRevealingThePollIsMissing` |
+| Valid, not the owner | client B | 401, poll still usable | DPC `deletePoll_otherClientKey_returns401AndDeletesNothing`; DPF `deletePoll_byOtherClient_leavesPollUsable` |
+| Owner's key with surrounding spaces | `" test-key-client-a "` | 401, poll kept | DPP `ApiKey.ownerKeyWithSurroundingSpaces_returns401AndKeepsPoll` |
+| Owner's key in a different case | `TEST-KEY-CLIENT-A` | 401, poll kept | DPP `ApiKey.ownerKeyInDifferentCase_returns401AndKeepsPoll` |
+| Valid, owner | client A | 200 | DPC `deletePoll_creatorKey_returns200WithPollIdAndBallotCount`; DPF `deletePoll_removesPollAndReportsItsBallots` |
+| Registered key, owner / another registered instance | keys from `POST /clients` | 200 / 401 | RCF `fullLifecycle_worksWithRegisteredKeysAndOwnershipFollowsTheKey`, `instancesOfTheSameProgram_areToldApart` |
+
+### `pollId` path parameter
+
+Boundary: ids are positive and start at `1`; any value that fits in a `long` is accepted as
+an id, anything else is a 400.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Existing poll | id from `POST /polls` | 200 | DPF `deletePoll_removesPollAndReportsItsBallots` |
+| Unknown positive id | `99` | 404 | DPC `deletePoll_unknownPoll_returns404` |
+| Zero (just below the first id) | `0` | 404 | DPP `PollId.validLongNamingNoPoll_returns404[0]` |
+| Negative | `-1` | 404 | DPP `PollId.validLongNamingNoPoll_returns404[-1]` |
+| Largest `long` (upper boundary) | `9223372036854775807` | 404 | DPP `PollId.validLongNamingNoPoll_returns404[9223372036854775807]` |
+| Just above the largest `long` | `9223372036854775808` | 400 | DPP `PollId.notParsableAsLong_returns400[9223372036854775808]` |
+| Fraction | `1.5` | 400 | DPP `PollId.notParsableAsLong_returns400[1.5]` |
+| Blank | `%20` | 400 | DPP `PollId.notParsableAsLong_returns400[%20]` |
+| Letters | `abc` | 400 | DPC `deletePoll_nonNumericPollId_returns400` |
+| Already deleted | id deleted a moment ago | 404 | DPF `deletePoll_twice_secondCallReturns404` |
+
+### State of the poll being deleted
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| No ballots (lower boundary) | new poll | 200, `ballots_deleted: 0` | DPP `PollState.noBallots_lowerBoundary_reportsZeroDeleted`; BR `deleteByPollId_pollWithNoBallots_returnsZero` |
+| One ballot | 1 voter | 200, `ballots_deleted: 1` | DPP `PollState.oneBallot_reportsOneDeleted` |
+| Several ballots | 2, 3 voters | 200, count matches | DPF `deletePoll_removesPollAndReportsItsBallots`; DPC `deletePoll_creatorKey_returns200WithPollIdAndBallotCount` |
+| Many ballots | 25 voters | 200, `ballots_deleted: 25`, poll then 404 | DPP `PollState.manyBallots_areAllDeleted` |
+| Closed poll | closing time passed | owner 200, others still 401 | DPP `PollState.closedPoll_canStillBeDeletedByItsOwner` |
+
+### Side effects
+
+| Partition | Expected | Tests |
+|---|---|---|
+| Poll removed before its ballots | new ballots get 404 while ballots are cleared | DPC `deletePoll_creatorKey_deletesPollBeforeItsBallots` |
+| Later calls on the deleted poll | cast ballot, results and read all 404 | DPF `deletePoll_thenCastBallot_returns404`; RCF `fullLifecycle_worksWithRegisteredKeysAndOwnershipFollowsTheKey`; `read/ReadPollControllerTest` `PollId.deletedPoll_returns404` |
+| Other polls | untouched, with their ballots and results | PR `deleteById_leavesOtherPollsInPlace`; BR `deleteByPollId_removesOnlyThatPollsBallots`; `results/ResultsHttpTest` `deletionRemovesResultsAndPreservesOtherPolls`; `results/ResultsIntegrationTest` `deletionAndPollIsolationUseRealStorage` |
+| Voters of the deleted poll | forgotten, so the one-vote rule no longer blocks them | BR `deleteByPollId_forgetsVotersOfThatPoll` |
+| Rejected delete (401 or 404) | nothing removed | DPC `verifyNothingDeleted()` in every 401 test; DPP `ApiKey` tests read the poll afterwards |
+
+### `PollRepository.deleteById` (unit)
+
+| Partition | Expected | Tests |
+|---|---|---|
+| Existing poll | removed, returns `true` | PR `deleteById_existingPoll_removesItAndReturnsTrue` |
+| Unknown poll | returns `false` | PR `deleteById_unknownPoll_returnsFalse` |
+| Other polls present | left in place | PR `deleteById_leavesOtherPollsInPlace` |
+
+---
+
+## Client registration
+
+`POST /clients`, the `RegisterClientRequest.parse` unit that validates its body,
+`ClientRepository`, and how `ApiKeyValidator` accepts the keys it issues.
+
+<!-- AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). Issue #45. -->
+
+**Test classes**
+
+| Short name | Class | Level | Shared setup and test doubles |
+|---|---|---|---|
+| RCR | `client/RegisterClientRequestTest` | Unit test of `RegisterClientRequest.parse` | `@Nested` groups `Body` and `ClientName`; shared `parse` and `assertRejected` helpers |
+| CR | `client/ClientRepositoryTest` | Class test of `ClientRepository` | `@BeforeEach` creates a new, empty repository |
+| AKV | `client/ApiKeyValidatorTest` | Class test of `ApiKeyValidator` with a real `ClientRepository` | `@BeforeEach` creates a fresh repository and a validator with no pre-configured keys |
+| CRC | `client/ClientRegistrationControllerTest` | Controller over MockMvc, real `ClientRepository` | `register(body)` helper |
+| RCF | `client/RegisteredClientFlowTest` | Whole application, **no pre-configured keys** (internal integration with every poll endpoint) | `registerClient(name)` helper returns a fresh key |
+
+`POST /clients` needs no API key, so the body is the only input.
+
+### Request body as a whole
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| JSON object with only `client_name` | `{"client_name": "Game Server"}` | 201 | CRC `validName_returns201WithIdTrimmedNameAndUuidKey` |
+| Not a JSON object | `null`, `[]`, `["Game Server"]`, `"Game Server"`, `42`, `true` | 400 | RCR `Body.nonObjectJson_isRejected`; CRC `invalidBody_returns400AndRegistersNothing` |
+| No body at all (Java `null`) | — | 400 | RCR `Body.javaNull_isRejected` |
+| Empty object | `{}` | 400 "client_name is required" | RCR `Body.emptyObject_isMissingTheName` |
+| Unknown or misspelled field | `{"clientName": …}`, `{"name": …}`, extra field | 400 "unknown field" | RCR `Body.unknownField_isRejected`; CRC `invalidBody_returns400AndRegistersNothing` |
+| Missing or malformed JSON | empty body, `{"client_name": `, `not json` | 400 | CRC `missingOrMalformedJson_returns400` |
+| No `Content-Type: application/json` | form content type | 415 | CRC `noContentType_returns415` |
+| Any `X-API-Key` header | `not-a-real-key` | ignored, 201 | CRC `anyApiKeyHeader_isIgnored` |
+| Any rejected body | — | nothing registered | CRC `invalidBody_returns400AndRegistersNothing` |
+| Other HTTP methods | `GET`, `DELETE` | 405 | CRC `otherMethods_return405` |
+
+### `client_name`
+
+Boundary: 1 to 100 characters **after** leading and trailing whitespace is removed.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| `null` | `null` | 400 "required" | RCR `ClientName.nullEmptyOrBlank_isRequired` |
+| Empty (0 characters, below the boundary) | `""` | 400 "required" | RCR `ClientName.nullEmptyOrBlank_isRequired` |
+| Blank | `"   "`, `"\t\n"` | 400 "required" | RCR `ClientName.nullEmptyOrBlank_isRequired`; CRC `invalidBody_returns400AndRegistersNothing` |
+| Not a string | `42`, `true`, `["a"]`, `{"a": 1}`, `1.5` | 400 "must be a string" | RCR `ClientName.nonString_isRejected`; CRC `invalidBody_returns400AndRegistersNothing` |
+| 1 character (lower boundary) | `"a"` | accepted | RCR `ClientName.oneCharacter_lowerBoundary_isAccepted` |
+| Typical | `"Election Simulator"` | accepted | RCR `ClientName.normalName_isAccepted` |
+| 100 characters (upper boundary) | 100 × `n` | accepted | RCR `ClientName.maxLength_upperBoundary_isAccepted`; CRC `maxLengthName_isAccepted` |
+| 101 characters (just above) | 101 × `n` | 400 "at most 100 characters" | RCR `ClientName.oneOverMaxLength_isRejected`; CRC `oneOverMaxLengthName_isRejected` |
+| Over 100 only because of padding | 3 spaces + 100 × `n` + 3 spaces | accepted, trimmed | RCR `ClientName.overMaxLengthOnlyBecauseOfPadding_isAccepted` |
+| Surrounding whitespace | `"  Game Server \t"` | stored as `"Game Server"` | RCR `ClientName.surroundingWhitespace_isTrimmed`; CRC `validName_returns201WithIdTrimmedNameAndUuidKey` |
+| Inner spaces and capitals | `"Map  Vote BOT"` | kept as given | RCR `ClientName.innerWhitespaceAndCase_arePreserved` |
+| Non-ASCII | `"Élection 投票"` | accepted | RCR `ClientName.nonAsciiName_isAccepted` |
+| Same name as an existing client | registered twice | 2 separate clients, different ids and keys | CR `sameNameTwice_givesTwoInstancesWithDifferentIdsAndKeys`; CRC `sameNameTwice_registersTwoInstancesWithDifferentIdsAndKeys` |
+
+### `ClientRepository` (class)
+
+| Partition | Expected | Tests |
+|---|---|---|
+| First and later registrations | ids 1, 2, … | CR `register_assignsIncreasingIdsStartingAtOne` |
+| Issued key | a random UUID | CR `register_issuesRandomUuidKey`; CRC `validName_returns201WithIdTrimmedNameAndUuidKey` |
+| Lookup of an issued key | found | CR `registeredKey_isFoundAndExists`; CRC `registeredKey_isStoredWithTheClient` |
+| Lookup of `null`, empty, blank, unknown or all-zero UUID | not found | CR `unknownNullOrBlankKey_isNotFound` |
+| Issued key changed slightly (case, leading space, one character missing) | not found | CR `keyLookup_isExactAndCaseSensitive` |
+| 500 concurrent registrations | all ids and keys unique | CR `concurrentRegistrations_allGetUniqueIdsAndKeys` |
+
+### Keys issued by registration, used on the poll endpoints
+
+| Partition | Expected | Tests |
+|---|---|---|
+| Registered key | accepted | AKV `registeredKey_isAccepted` |
+| Key registered after the validator was created | accepted | AKV `keyRegisteredAfterTheValidatorWasCreated_isAccepted` |
+| Two instances of the same program | each key accepted on its own | AKV `everyRegisteredInstance_isAcceptedIndependently`; RCF `instancesOfTheSameProgram_areToldApart` |
+| Missing, empty, blank, never issued, old demo key | 401 | AKV `missingBlankOrNeverIssuedKey_isRejected`; RCF `neverIssuedKey_isRejectedOnEveryEndpoint`, `oldDemoAndTestKeys_areRejectedWhenNoKeysAreConfigured` |
+| No registered clients and no pre-configured keys | every key 401 | AKV `noRegisteredClientsAndNoConfiguredKeys_rejectsEverything` |
+| Pre-configured key (`POLL_API_KEYS`) alongside registered keys | both accepted; not trimmed at request time | AKV `preConfiguredKey_isAcceptedAlongsideRegisteredKeys`, `configOnlyConstructor_knowsNoRegisteredClients` |
+| Registered keys on every poll endpoint | create, vote, results, delete work; only the creating key deletes; ballots record the submitting key | RCF `fullLifecycle_worksWithRegisteredKeysAndOwnershipFollowsTheKey`, `ballots_recordWhichClientInstanceSubmittedThem` |
+| Committed configuration | contains no API keys | RCF `committedProductionConfig_containsNoApiKeys` |

@@ -232,7 +232,7 @@ mvn test     # tests plus the coverage report
 mvn verify   # tests, then Checkstyle and the branch-coverage gate
 ```
 
-The suite has **416 tests**. The test classes are:
+The suite has **515 tests**. The test classes are listed below; for every input of every unit and endpoint, [docs/test-partitions.md](docs/test-partitions.md) lists its equivalence partitions and boundaries and the tests that cover each one.
 
 | Test class | Tests | What it covers |
 |---|---|---|
@@ -242,6 +242,7 @@ The suite has **416 tests**. The test classes are:
 | `ballot/BallotRepositoryTest` | 8 | `BallotRepository` directly: `saveIfFirstVote` id assignment and one-vote-per-poll enforcement, the same voter on different polls, and `deleteByPollId` removing only that poll's ballots and forgetting its voters |
 | `delete/DeletePollControllerTest` | 8 | `DELETE /polls/{pollId}` with both repositories replaced by Mockito mocks: the 200 response body, that the poll is deleted *before* its ballots, 401 for a non-owner/missing/blank/unknown key, 404 for an unknown poll, 400 for a non-numeric id, and that rejected calls delete nothing |
 | `delete/DeletePollFlowTest` | 4 | Delete against the real in-memory repositories: `ballots_deleted` counts, and that after deletion casting a ballot and deleting again both 404 while a non-owner's failed delete leaves the poll usable |
+| `delete/DeletePollPartitionsTest` | 13 | `DELETE /polls/{pollId}` boundaries through the whole application (only the clock replaced), grouped with `@Nested` classes: poll ids 0, -1 and the largest `long` (404) and fraction, overflow and blank (400); the owner's key with surrounding spaces or in another case (401, poll kept); an unknown key on an unknown poll (401, not 404); polls with 0, 1 and 25 ballots; and a closed poll (owner can still delete, others cannot) |
 | `results/CountingAlgorithmsTest` | 39 | `CountingAlgorithms` as pure functions: hand-calculated plurality, Borda and multi-round ranked-choice elections, exhausted ballots, immediate majorities, tie handling, and rejection of invalid options, rankings and methods; iteration 2 adds partition and boundary cases (majority just below, at and above half, a three-way first-round tie, a tie for last place, exhausted ballots, two-option polls, one-ballot and partial rankings, empty polls, each invalid option and ranking partition) and checks every method against the shared `ResultsTestFixtures` elections |
 | `results/ResultsServiceTest` | 34 | `ResultsService` with a mocked repository and ballot store: method validated before storage is touched, 404 for an unknown poll, the requested method honoured over the stored one, and corrupt stored data mapped to 500; iteration 2 adds partitions of the method input (invalid methods never touch storage), absent poll ids, empty polls and corrupt stored rankings |
 | `results/ResultsHttpTest` | 8 | Full-stack HTTP: create, cast and count over a real port for all three methods, ranked-choice rounds, an empty poll, 400/401/404 handling, that rejected ballots do not change results, and that deleting one poll does not affect another |
@@ -316,14 +317,15 @@ run of the full build.
 | SpotBugs, before / after fixes | `reports/static-analysis/before/spotbugsXml.xml`, `reports/static-analysis/after/spotbugsXml.xml` | `mvn compile spotbugs:spotbugs`, then copy `target/spotbugsXml.xml` |
 | CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
-These were produced by the most recent local run of `mvn clean verify` followed by the
-Newman command above (5 December 2026, with client registration, `GET /polls/{pollId}` and tie handling), which reported:
+These were produced by the most recent local runs of `mvn clean verify` (6 December 2026,
+after the delete and client-registration partition tests) and of the Newman command above,
+which reported:
 
-- **416 tests, 0 failures** and `BUILD SUCCESS`
+- **515 tests, 0 failures** and `BUILD SUCCESS`
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
-- **Branch coverage 186 of 188 = 98.94%**, against the 80% gate in `pom.xml`
-  (lines 345/348 = 99.14%, instructions 1846/1852 = 99.68%)
+- **Branch coverage 220 of 222 = 99.10%**, against the 80% gate in `pom.xml`
+  (lines 399/402 = 99.25%, instructions 2025/2031 = 99.70%)
 - **112 Postman requests, 202 assertions, 0 failures**
 
 Open `reports/jacoco/index.html` in a browser for the per-class breakdown. CI produces the
