@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CreatePollRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll</a> &gt; <span class="el_source">CreatePollRequest.java</span></div><h1>CreatePollRequest.java</h1><pre class="source lang-java linenums">package com.lecoders.poll;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * A validated create-poll request body.
+ *
+ * &lt;p&gt;The body is read as raw JSON and checked field by field, instead of being bound by
+ * Jackson, so that wrongly named fields, values of the wrong type (a number where a string is
+ * expected) and options that differ only by surrounding spaces or letter case are rejected
+ * with a 400 that names the problem, rather than silently coerced or accepted. The same
+ * approach is used by {@link CastBallotRequest} and {@link RegisterClientRequest}.
+ *
+ * &lt;p&gt;Only the shape of {@code closing_time} is checked here. Parsing it and checking that it
+ * is in the future needs the service clock, so {@link PollController} does that.
+ *
+ * &lt;p&gt;AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+ *
+ * @param question the question, with leading and trailing whitespace removed
+ * @param options the option labels in order, each with surrounding whitespace removed
+ * @param countingMethod one of {@link #COUNTING_METHODS}
+ * @param closingTime the raw {@code closing_time} text, or null if the poll never closes
+ */
+public record CreatePollRequest(String question, List&lt;String&gt; options, String countingMethod,
+        String closingTime) {
+
+    /** JSON field holding the question. */
+    public static final String QUESTION = &quot;question&quot;;
+
+    /** JSON field holding the option labels. */
+    public static final String OPTIONS = &quot;options&quot;;
+
+    /** JSON field holding the counting method. */
+    public static final String COUNTING_METHOD = &quot;counting_method&quot;;
+
+    /** JSON field holding the optional closing time. */
+    public static final String CLOSING_TIME = &quot;closing_time&quot;;
+
+    /** Supported counting methods, matched exactly (lower case, no surrounding spaces). */
+<span class="fc" id="L48">    public static final List&lt;String&gt; COUNTING_METHODS =</span>
+<span class="fc" id="L49">            List.of(&quot;plurality&quot;, &quot;ranked_choice&quot;, &quot;borda&quot;);</span>
+
+    /** Longest question accepted, counted after trimming. */
+    public static final int MAX_QUESTION_LENGTH = 500;
+
+    /** Fewest options a poll can have. */
+    public static final int MIN_OPTIONS = 2;
+
+    /** Most options a poll can have. */
+    public static final int MAX_OPTIONS = 50;
+
+    /** Longest option label accepted, counted after trimming. */
+    public static final int MAX_OPTION_LENGTH = 100;
+
+    /** Message for a closing_time of the wrong shape, shared with {@link PollController}. */
+    public static final String CLOSING_TIME_FORMAT_MESSAGE = CLOSING_TIME + &quot; must be an &quot;
+            + &quot;ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z&quot;;
+
+<span class="fc" id="L67">    private static final Set&lt;String&gt; FIELDS =</span>
+<span class="fc" id="L68">            Set.of(QUESTION, OPTIONS, COUNTING_METHOD, CLOSING_TIME);</span>
+
+    /**
+     * Stores an unmodifiable copy of the options, so neither the caller's list nor the one
+     * returned by {@link #options()} can change this request.
+     */
+<span class="fc" id="L74">    public CreatePollRequest {</span>
+<span class="fc" id="L75">        options = List.copyOf(options);</span>
+<span class="fc" id="L76">    }</span>
+
+    /**
+     * Validates a create-poll body.
+     *
+     * @param body the parsed request body; may be null or any JSON value
+     * @return the validated request
+     * @throws ResponseStatusException with status 400 if the body is invalid
+     */
+    public static CreatePollRequest parse(JsonNode body) {
+<span class="fc bfc" id="L86" title="All 4 branches covered.">        if (body == null || !body.isObject()) {</span>
+<span class="fc" id="L87">            throw badRequest(&quot;request body must be a JSON object with &quot; + QUESTION + &quot;, &quot;</span>
+                    + OPTIONS + &quot; and &quot; + COUNTING_METHOD);
+        }
+<span class="fc" id="L90">        Iterator&lt;String&gt; names = body.fieldNames();</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        while (names.hasNext()) {</span>
+<span class="fc" id="L92">            String name = names.next();</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            if (!FIELDS.contains(name)) {</span>
+<span class="fc" id="L94">                throw badRequest(&quot;unknown field '&quot; + name + &quot;'; expected only &quot; + QUESTION</span>
+                        + &quot;, &quot; + OPTIONS + &quot;, &quot; + COUNTING_METHOD + &quot; and &quot; + CLOSING_TIME);
+            }
+<span class="fc" id="L97">        }</span>
+<span class="fc" id="L98">        return new CreatePollRequest(parseQuestion(body.get(QUESTION)),</span>
+<span class="fc" id="L99">                parseOptions(body.get(OPTIONS)),</span>
+<span class="fc" id="L100">                parseCountingMethod(body.get(COUNTING_METHOD)),</span>
+<span class="fc" id="L101">                parseClosingTime(body.get(CLOSING_TIME)));</span>
+    }
+
+    private static String parseQuestion(JsonNode node) {
+<span class="fc bfc" id="L105" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L106">            throw badRequest(QUESTION + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        if (!node.isTextual()) {</span>
+<span class="fc" id="L109">            throw badRequest(QUESTION + &quot; must be a string&quot;);</span>
+        }
+<span class="fc" id="L111">        String question = node.asText().strip();</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (question.isEmpty()) {</span>
+<span class="fc" id="L113">            throw badRequest(QUESTION + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        if (question.length() &gt; MAX_QUESTION_LENGTH) {</span>
+<span class="fc" id="L116">            throw badRequest(QUESTION + &quot; must be at most &quot; + MAX_QUESTION_LENGTH</span>
+                    + &quot; characters&quot;);
+        }
+<span class="fc" id="L119">        return question;</span>
+    }
+
+    private static List&lt;String&gt; parseOptions(JsonNode node) {
+<span class="fc bfc" id="L123" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L124">            throw badRequest(OPTIONS + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        if (!node.isArray()) {</span>
+<span class="fc" id="L127">            throw badRequest(OPTIONS + &quot; must be an array of strings&quot;);</span>
+        }
+<span class="fc bfc" id="L129" title="All 4 branches covered.">        if (node.size() &lt; MIN_OPTIONS || node.size() &gt; MAX_OPTIONS) {</span>
+<span class="fc" id="L130">            throw badRequest(OPTIONS + &quot; must contain between &quot; + MIN_OPTIONS + &quot; and &quot;</span>
+<span class="fc" id="L131">                    + MAX_OPTIONS + &quot; entries, got &quot; + node.size());</span>
+        }
+<span class="fc" id="L133">        List&lt;String&gt; options = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L134">        Set&lt;String&gt; seen = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        for (JsonNode entry : node) {</span>
+<span class="fc" id="L136">            String option = parseOption(entry, options.size());</span>
+            // Options are labels people read, so &quot;Pizza&quot; and &quot;pizza &quot; are the same option.
+<span class="fc bfc" id="L138" title="All 2 branches covered.">            if (!seen.add(option.toLowerCase(Locale.ROOT))) {</span>
+<span class="fc" id="L139">                throw badRequest(&quot;option '&quot; + option + &quot;' is listed more than once&quot;);</span>
+            }
+<span class="fc" id="L141">            options.add(option);</span>
+<span class="fc" id="L142">        }</span>
+<span class="fc" id="L143">        return options;</span>
+    }
+
+    private static String parseOption(JsonNode entry, int position) {
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        if (!entry.isTextual()) {</span>
+<span class="fc" id="L148">            throw badRequest(&quot;option at position &quot; + position + &quot; must be a string&quot;);</span>
+        }
+<span class="fc" id="L150">        String option = entry.asText().strip();</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        if (option.isEmpty()) {</span>
+<span class="fc" id="L152">            throw badRequest(&quot;option at position &quot; + position + &quot; must not be blank&quot;);</span>
+        }
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        if (option.length() &gt; MAX_OPTION_LENGTH) {</span>
+<span class="fc" id="L155">            throw badRequest(&quot;option at position &quot; + position + &quot; must be at most &quot;</span>
+                    + MAX_OPTION_LENGTH + &quot; characters&quot;);
+        }
+<span class="fc" id="L158">        return option;</span>
+    }
+
+    private static String parseCountingMethod(JsonNode node) {
+<span class="fc bfc" id="L162" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L163">            throw badRequest(COUNTING_METHOD + &quot; is required&quot;);</span>
+        }
+<span class="fc bfc" id="L165" title="All 4 branches covered.">        if (!node.isTextual() || !COUNTING_METHODS.contains(node.asText())) {</span>
+<span class="fc" id="L166">            throw badRequest(COUNTING_METHOD + &quot; must be one of &quot; + COUNTING_METHODS);</span>
+        }
+<span class="fc" id="L168">        return node.asText();</span>
+    }
+
+    private static String parseClosingTime(JsonNode node) {
+<span class="fc bfc" id="L172" title="All 4 branches covered.">        if (node == null || node.isNull()) {</span>
+<span class="fc" id="L173">            return null;</span>
+        }
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        if (!node.isTextual()) {</span>
+<span class="fc" id="L176">            throw badRequest(CLOSING_TIME_FORMAT_MESSAGE);</span>
+        }
+<span class="fc" id="L178">        return node.asText();</span>
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+<span class="fc" id="L182">        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

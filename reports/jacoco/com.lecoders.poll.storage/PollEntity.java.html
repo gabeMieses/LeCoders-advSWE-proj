@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PollEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll.storage</a> &gt; <span class="el_source">PollEntity.java</span></div><h1>PollEntity.java</h1><pre class="source lang-java linenums">package com.lecoders.poll.storage;
+
+import com.lecoders.poll.Poll;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A row of the {@code polls} table. Options live in {@code poll_options}, one row per option,
+ * kept in order by {@code option_position} because an option's id is its position.
+ *
+ * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+ */
+@Entity
+@Table(name = &quot;polls&quot;)
+public class PollEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = &quot;poll_id_seq&quot;)
+    @SequenceGenerator(name = &quot;poll_id_seq&quot;, sequenceName = &quot;poll_id_seq&quot;, allocationSize = 1)
+    private Long id;
+
+    @Column(nullable = false, length = 500)
+    private String question;
+
+<span class="fc" id="L38">    @ElementCollection(fetch = FetchType.EAGER)</span>
+    @CollectionTable(name = &quot;poll_options&quot;, joinColumns = @JoinColumn(name = &quot;poll_id&quot;))
+    @OrderColumn(name = &quot;option_position&quot;)
+    @Column(name = &quot;option_text&quot;, nullable = false, length = 100)
+    private List&lt;String&gt; options = new ArrayList&lt;&gt;();
+
+    @Column(name = &quot;api_key&quot;, nullable = false)
+    private String apiKey;
+
+    @Column(name = &quot;counting_method&quot;, nullable = false, length = 32)
+    private String countingMethod;
+
+    @Column(name = &quot;closing_time&quot;)
+    private Instant closingTime;
+
+    /** For JPA only. */
+<span class="fc" id="L54">    protected PollEntity() {</span>
+        // Required by JPA, which creates the object and then fills in its fields.
+<span class="fc" id="L56">    }</span>
+
+    /**
+     * Creates the row for a new poll. The poll's own id is ignored; the database assigns one.
+     *
+     * @param poll the poll to store
+     */
+<span class="fc" id="L63">    public PollEntity(Poll poll) {</span>
+<span class="fc" id="L64">        copyFrom(poll);</span>
+<span class="fc" id="L65">    }</span>
+
+    /**
+     * Replaces every stored field except the id with the given poll's values.
+     *
+     * @param poll the poll's new values
+     */
+    public final void copyFrom(Poll poll) {
+<span class="fc" id="L73">        question = poll.question();</span>
+<span class="fc" id="L74">        options = new ArrayList&lt;&gt;(poll.options());</span>
+<span class="fc" id="L75">        apiKey = poll.apiKey();</span>
+<span class="fc" id="L76">        countingMethod = poll.countingMethod();</span>
+<span class="fc" id="L77">        closingTime = poll.closingTime();</span>
+<span class="fc" id="L78">    }</span>
+
+    /**
+     * Converts the row back into the record the rest of the service uses.
+     *
+     * @return the poll, with its database id
+     */
+    public Poll toPoll() {
+<span class="fc" id="L86">        return new Poll(id, question, List.copyOf(options), apiKey, countingMethod, closingTime);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
