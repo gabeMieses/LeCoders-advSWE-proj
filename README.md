@@ -242,6 +242,24 @@ usage scenarios, and fourteen worked misuse examples.
 
 ---
 
+## Client program
+
+[`client/`](client/) holds the client program: an **election simulator** that registers its
+own API key, creates polls, casts simulated or real ranked ballots, and counts the same
+ballots by plurality, ranked choice and Borda side by side (`compare`) to show when the
+counting method changes the winner. It is a separate Maven project that uses the service
+only through the HTTP API above, and several instances can run at once, each with its own key.
+
+```bash
+cd client && mvn package
+java -jar target/poll-client.jar help
+```
+
+**See [client/README.md](client/README.md)** for building, every command with examples,
+connecting to the cloud deployment, running several instances, and the client's tests.
+
+---
+
 ## Testing
 
 ### Unit and integration tests
@@ -340,6 +358,15 @@ results assertions expect exactly the ballots cast earlier in the run, and the d
 removes a poll permanently, so individual requests do not pass in isolation or on a second
 run against the same server.
 
+### Client tests and end-to-end checklist
+
+The client program has its own unit tests (JUnit 5, Mockito, a fake HTTP server), run by
+`mvn verify` in `client/` and by the `client` CI job; see
+[client/README.md](client/README.md#testing-and-tools). The client and the service are tested
+together by hand with [docs/E2E-CHECKLIST.md](docs/E2E-CHECKLIST.md): 36 steps run through
+the client's command line against a running service, with exact commands, expected output,
+a fixed election whose winners were worked out by hand, and a record of each run.
+
 ---
 
 ## Reports
@@ -417,9 +444,10 @@ cast-ballot and build-tooling branches.
 | **Cursor Agent**, model Claude Opus 5 — Aliasgar Sakarwala | The Checkstyle, JaCoCo and test-dependency wiring in `pom.xml`; the Checkstyle violations fixed in `PollApplication`; this README and `docs/API.md`; the Postman collection and environment under `postman/`; `server.error.include-message=always`; the Checkstyle, JaCoCo and Newman reports under `reports/` | *"I want to add some new additions to the current pom xml file, for it to look like … Is this good? if so make the changes"*, *"Fix all the checkstyle errrors being caused"*, *"Document ONLY what the code actually does. Exact paths, HTTP methods, header names, JSON field names (exact spelling/casing), status codes and error messages must come from the code."* and *"One folder per endpoint. Cover the success path and every misuse case in docs/API.md. Each request has pm.test scripts asserting status code and key response fields."* | Not recorded: Cursor did not expose a session token total (see `as8199-Ai-usage.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Poll closing times: `closing_time` in `Poll`, `PollRepository.save`, `PollController` (create and cast), `ResultsService` and the `Clock` bean in `PollApplication`; `MutableClock`, `PollClosingTimeTest`, `ClosingTimeControllerTest`, `ResultsClosingTimeTest`, `ClosingTimeHttpTest`; Postman folder 5; the closing-time parts of `docs/API.md` and this README | *"so the code doesn't have closing times? If so, maybe i should work to do that, before the client"* and *"in this new branch i just put you on, implement the closing times please. Be sure to document AI usage, and figure out the estimated tokens yourself"* | **12,318,065** measured, about **14,420,000** estimated in total for the task (see `gm3132-closing-times.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Tie handling: `tied_option_ids` and the tie rules in `CountingAlgorithms`, `CountResult` and `ResultsService`; `TieHandlingTest`, `TieResultsHttpTest` and the updated tie expectations in `CountingAlgorithmsTest` and `ResultsIntegrationTest`; the Postman tie checks; the Ties section of `docs/API.md` and change 14 in this README | *"Fix the tie logic"*, after a codebase review | **7,181,740** measured, about **8,300,000** estimated in total for the task (see `gm3132-ties.md`) |
+| **Claude Code** (Anthropic), model Claude Opus 5.5, VS Code extension — Jason Dixon (iteration 2) | The whole client program in `client/` (all 10 classes, 7 test files, `pom.xml`, SpotBugs exclusions); the `client` CI job; `client/README.md`; `docs/E2E-CHECKLIST.md`; the Client program sections of this README | Summarized in `jkd2146-client-program.md` rather than quoted: catch up on the team's iteration 2 plan and open issues, propose a plan before writing code, then implement the chosen issues (#39, #41, #42) as separate commits | **15,454,776** total for the iteration 2 part of the session (136 input, 102,038 output, 413,064 cache write, 14,939,538 cache read; see `jkd2146-client-program.md`) |
 
 Per-task write-ups, including each author's own recorded session token totals, are in
-`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `gm3132-ties.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`,
+`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `gm3132-ties.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`, `jkd2146-client-program.md`,
 `Haoran-ai-usage.md` and `as8199-Ai-usage.md`. The counts above are each author's **whole session**, not just the
 task named in the row, and they are not directly comparable: the Claude Code totals count
 cache reads (which dominate them) while the Codex total counts cached input separately.
