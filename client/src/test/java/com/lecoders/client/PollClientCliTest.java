@@ -424,7 +424,7 @@ class PollClientCliTest {
 
             assertThat(code).isEqualTo(PollClientCli.FAILED);
             castRankings(1);
-            assertThat(err()).contains("could not reach the poll service");
+            assertThat(err()).contains("Error: could not reach the poll service");
         }
 
         @Test
@@ -435,7 +435,7 @@ class PollClientCliTest {
             int code = cli.run("simulate", "5", "10");
 
             assertThat(code).isEqualTo(PollClientCli.FAILED);
-            assertThat(err()).contains("poll 5 is closed");
+            assertThat(err()).contains("Error: poll 5 is closed; no ballots can be cast");
             verify(service, never()).castBallot(anyLong(), anyString(), any());
         }
 

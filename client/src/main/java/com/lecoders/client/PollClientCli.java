@@ -87,7 +87,9 @@ public class PollClientCli {
             err.println("Run 'poll-client help' to see every command.");
             return USAGE;
         } catch (ServiceException e) {
-            err.println("Error " + e.describe());
+            // "Error 400: message", or "Error: message" when the service never answered.
+            String status = e.status() == ServiceException.NO_RESPONSE ? "" : " " + e.status();
+            err.println("Error" + status + ": " + e.getMessage());
             return FAILED;
         } catch (IOException e) {
             err.println("Error: " + e.getMessage());
@@ -236,8 +238,9 @@ public class PollClientCli {
         PollService service = service(line);
         JsonNode pollJson = service.getPoll(pollId);
         if (pollJson.path("closed").asBoolean()) {
-            throw new ServiceException(400,
-                    "poll " + pollId + " is closed; no ballots can be cast");
+            // Refused here, before sending anything, so there is no HTTP status to show.
+            err.println("Error: poll " + pollId + " is closed; no ballots can be cast");
+            return FAILED;
         }
         PollView poll = PollView.of(pollJson);
         int optionCount = poll.optionIds().size();
