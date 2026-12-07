@@ -32,14 +32,15 @@ public class ApiKeyValidator {
      * @param keys comma-separated keys; blank entries are ignored
      */
     public ApiKeyValidator(String keys) {
-        this(keys, new ClientRepository());
+        this(keys, null);
     }
 
     /**
      * Creates the validator Spring uses.
      *
      * @param keys comma-separated pre-configured keys from {@code poll.api-keys}; may be empty
-     * @param clients repository of registered clients, checked on every request
+     * @param clients repository of registered clients, checked on every request; null for a
+     *     validator that only knows pre-configured keys
      */
     @Autowired
     public ApiKeyValidator(@Value("${poll.api-keys:}") String keys, ClientRepository clients) {
@@ -55,7 +56,10 @@ public class ApiKeyValidator {
      * @throws ResponseStatusException with status 401 for a missing, blank or unknown key
      */
     public void requireValid(String key) {
-        if (key == null || !(configured.contains(key) || clients.existsByApiKey(key))) {
+        // Pre-configured keys are checked first, so they never need a database lookup.
+        boolean valid = key != null && (configured.contains(key)
+                || clients != null && clients.existsByApiKey(key));
+        if (!valid) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED, "Invalid or missing API key");
         }

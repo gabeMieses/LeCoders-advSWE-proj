@@ -4,6 +4,9 @@
      OTHER_API_KEY variables in the examples, the registration call-order rule and misuse
      example 15) AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
 
+<!-- Persistent-storage updates (key lifetime, the reset-database row, call-order rule 10)
+     AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
+
 <!-- Read-a-poll documentation (5. Read a poll, its contents entry, the ownership-table row and
      call-order rule 2) AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala
      (as8199). -->
@@ -90,8 +93,10 @@ curl -s -X POST http://localhost:8080/clients \
 
 The client keeps `api_key` and sends it on every later request. Keys are random UUIDs from a
 cryptographically strong generator, so they cannot be guessed, and they are returned only
-once: there is no endpoint that lists clients or keys. Keys are kept in memory, so they are
-forgotten when the service restarts (like polls and ballots) and clients must register again.
+once: there is no endpoint that lists clients or keys. Keys are stored in the database with
+polls and ballots, so they keep working after the service restarts. (Only when the service
+runs on its default in-memory database, as in local development, does a restart forget
+everything, so clients must register again.)
 
 To copy a key into a shell variable for the examples in this document:
 
@@ -138,7 +143,7 @@ The check is exact string matching, and it **fails closed**:
 | No `X-API-Key` header | 401 |
 | `X-API-Key` that was never issued by `POST /clients` and is not pre-configured | 401 |
 | `X-API-Key` that is only whitespace, or a real key with extra spaces or different letter case | 401 |
-| A key issued before the service restarted | 401: register again |
+| A key from a service whose database was reset (for example the default in-memory database after a local restart) | 401: register again |
 
 ### Which endpoints require a key, and what ownership means
 
@@ -683,8 +688,8 @@ The creator's API key is never included, so reading a poll cannot leak another c
 ## Call order rules
 
 **Register before anything else.** Each client instance calls `POST /clients` once and keeps
-the `api_key`; every rule below assumes requests carry a registered key. A key stops working
-when the service restarts, so register again after a restart.
+the `api_key`; every rule below assumes requests carry a registered key. Keys survive
+restarts; only a service running on its default in-memory database forgets them.
 
 1. **Create the poll first.** `POST /polls` is the only call that needs no existing poll, and
    its response is the only place a client learns the `poll_id` and `option_ids`.
@@ -712,8 +717,10 @@ when the service restarts, so register again after a restart.
 9. **Only the creating key can delete.** A delete attempted by another valid key returns 401
    and leaves the poll fully usable, so ballots can still be cast on it afterwards. A closed
    poll can still be deleted by its owner.
-10. **Restarting the service clears everything.** Storage is in memory, so all polls and
-   ballots disappear and ids restart at `1`.
+10. **Data survives restarts.** Polls, ballots and keys are stored in the database, so after
+   a restart (or on another instance of the service using the same database) every call above
+   behaves as before, and new ids continue after the old ones. Only a service running on its
+   default in-memory database starts empty after a restart, with ids from `1`.
 
 ---
 
@@ -890,8 +897,8 @@ curl -s -X POST http://localhost:8080/polls -H 'X-API-Key: not-a-real-key' \
 ```
 
 **Why:** a key must be one that `POST /clients` issued (or a pre-configured one), matched
-exactly. A whitespace-only key fails the same way, and so does a key issued before the
-service restarted.
+exactly. A whitespace-only key fails the same way, and so does a key from a service whose
+database was reset.
 
 ### 3. A poll with fewer than two options — `400`
 

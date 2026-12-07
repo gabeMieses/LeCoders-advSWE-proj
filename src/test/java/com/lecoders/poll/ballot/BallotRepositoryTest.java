@@ -4,20 +4,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.lecoders.poll.Ballot;
 import com.lecoders.poll.BallotRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 
 // AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import(BallotRepository.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class BallotRepositoryTest {
 
+    @Autowired
     private BallotRepository ballots;
-
-    @BeforeEach
-    void setUp() {
-        ballots = new BallotRepository();
-    }
 
     @Test
     void saveIfFirstVote_firstVote_assignsIdAndKeepsFields() {
@@ -85,5 +90,26 @@ class BallotRepositoryTest {
     @Test
     void deleteByPollId_pollWithNoBallots_returnsZero() {
         assertThat(ballots.deleteByPollId(7)).isZero();
+    }
+
+    // AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+    @Test
+    void saveIfFirstVote_sameVoterConcurrently_onlyOneIsSaved() {
+        List<Optional<Ballot>> results = IntStream.range(0, 20).parallel()
+                .mapToObj(i -> ballots.saveIfFirstVote(new Ballot(null, 1, "racer", List.of(0))))
+                .toList();
+
+        assertThat(results).filteredOn(Optional::isPresent).hasSize(1);
+        assertThat(ballots.findByPollId(1)).hasSize(1);
+    }
+
+    // AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+    @Test
+    void savedBallot_keepsRankingOrderAndSubmittingKey() {
+        ballots.saveIfFirstVote(new Ballot(null, 3, "v1", List.of(4, 0, 2, 1, 3), "client-key"));
+
+        Ballot stored = ballots.findByPollId(3).get(0);
+        assertThat(stored.rankedOptionIds()).containsExactly(4, 0, 2, 1, 3);
+        assertThat(stored.apiKey()).isEqualTo("client-key");
     }
 }

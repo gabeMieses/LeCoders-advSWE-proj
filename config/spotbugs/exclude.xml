@@ -3,11 +3,14 @@
     SpotBugs findings excluded as false positives, each with its reason.
 
     EI_EXPOSE_REP2 in the constructors of PollController, ResultsService,
-    RepositoryRankedBallotStore, ClientController and ApiKeyValidator: SpotBugs warns that these constructors store a reference to a
-    mutable object (PollRepository, BallotRepository, ClientRepository) passed in from outside. These are Spring
-    singletons injected through the constructor; sharing the one repository instance between
-    components is the intended design (copying it would give each component its own, empty,
-    data store). Only constructor injection of repositories is excluded, nothing else.
+    RepositoryRankedBallotStore, ClientController, ApiKeyValidator, PollRepository,
+    BallotRepository and ClientRepository: SpotBugs warns that these constructors store a
+    reference to a mutable object passed in from outside (PollRepository, BallotRepository,
+    ClientRepository, or the Spring Data JPA repositories PollJpaRepository,
+    BallotJpaRepository and ClientJpaRepository). These are Spring singletons injected through
+    the constructor; sharing the one repository instance between components is the intended
+    design (copying it would give each component its own, empty, data store). Only constructor
+    injection of these classes is excluded, nothing else.
 
     AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 -->
@@ -20,6 +23,9 @@
             <Class name="com.lecoders.poll.results.RepositoryRankedBallotStore"/>
             <Class name="com.lecoders.poll.ClientController"/>
             <Class name="com.lecoders.poll.ApiKeyValidator"/>
+            <Class name="com.lecoders.poll.PollRepository"/>
+            <Class name="com.lecoders.poll.BallotRepository"/>
+            <Class name="com.lecoders.poll.ClientRepository"/>
         </Or>
         <Method name="&lt;init&gt;"/>
     </Match>

@@ -38,6 +38,24 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Persistent storage (iteration 2): Spring Data JPA, PostgreSQL in production and
+             H2 as the default local/test database. Versions come from the Spring Boot parent.
+             AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- Testing: brings in JUnit 5, Mockito, AssertJ and MockMvc.
              AI-generated with Cursor Agent (Claude Opus 5); reviewed and tested by Aliasgar Sakarwala. -->
         <dependency>

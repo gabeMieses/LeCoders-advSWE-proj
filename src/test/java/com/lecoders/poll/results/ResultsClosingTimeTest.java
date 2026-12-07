@@ -7,10 +7,13 @@ import com.lecoders.poll.BallotRepository;
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
 import com.lecoders.poll.support.MutableClock;
+import com.lecoders.poll.support.RepositoryTest;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 /**
  * Internal integration test of {@link ResultsService} with the real {@link PollRepository},
@@ -19,12 +22,18 @@ import org.junit.jupiter.api.Test;
  *
  * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
  */
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import({PollRepository.class, BallotRepository.class})
 class ResultsClosingTimeTest {
 
     private static final Instant CLOSE = MutableClock.START.plusSeconds(60);
 
     private MutableClock clock;
+    @Autowired
     private PollRepository polls;
+    @Autowired
     private BallotRepository ballots;
     private ResultsService service;
 
@@ -32,8 +41,6 @@ class ResultsClosingTimeTest {
     @BeforeEach
     void setUp() {
         clock = new MutableClock();
-        polls = new PollRepository();
-        ballots = new BallotRepository();
         service = new ResultsService(polls, new RepositoryRankedBallotStore(ballots), clock);
     }
 

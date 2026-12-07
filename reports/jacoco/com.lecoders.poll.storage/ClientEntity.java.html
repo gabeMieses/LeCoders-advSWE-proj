@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ClientEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll.storage</a> &gt; <span class="el_source">ClientEntity.java</span></div><h1>ClientEntity.java</h1><pre class="source lang-java linenums">package com.lecoders.poll.storage;
+
+import com.lecoders.poll.Client;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+
+/**
+ * A row of the {@code clients} table: one registered client program instance. API keys are
+ * unique, so two instances can never end up with the same key.
+ *
+ * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+ */
+@Entity
+@Table(name = &quot;clients&quot;)
+public class ClientEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = &quot;client_id_seq&quot;)
+    @SequenceGenerator(name = &quot;client_id_seq&quot;, sequenceName = &quot;client_id_seq&quot;,
+            allocationSize = 1)
+    private Long id;
+
+    @Column(nullable = false, length = 100)
+    private String name;
+
+    @Column(name = &quot;api_key&quot;, nullable = false, unique = true, length = 36)
+    private String apiKey;
+
+    /** For JPA only. */
+<span class="fc" id="L35">    protected ClientEntity() {</span>
+        // Required by JPA, which creates the object and then fills in its fields.
+<span class="fc" id="L37">    }</span>
+
+    /**
+     * Creates the row for a new client instance.
+     *
+     * @param name the client's name, already validated and trimmed
+     * @param apiKey the client's new API key
+     */
+<span class="fc" id="L45">    public ClientEntity(String name, String apiKey) {</span>
+<span class="fc" id="L46">        this.name = name;</span>
+<span class="fc" id="L47">        this.apiKey = apiKey;</span>
+<span class="fc" id="L48">    }</span>
+
+    /**
+     * Converts the row back into the record the rest of the service uses.
+     *
+     * @return the client, with its database id
+     */
+    public Client toClient() {
+<span class="fc" id="L56">        return new Client(id, name, apiKey);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -6,8 +6,10 @@ on behalf of their users, and ask for results computed by **plurality**, **ranke
 (instant runoff) or **Borda count**. Every poll endpoint is authenticated with an API key
 that identifies the calling client program instance, which gets its key from `POST /clients`.
 
-Storage is in memory only (`ConcurrentHashMap`), so every poll and ballot is lost when the
-service restarts, and poll and ballot ids restart at `1`.
+Polls, ballots and registered clients are stored in a **database** through Spring Data JPA:
+PostgreSQL in the cloud deployment, so data survives restarts and is shared by every running
+instance of the service, and an in-memory H2 database by default for local runs and tests
+(see [Database](#database)).
 
 - **Repository:** <https://github.com/gabeMieses/LeCoders-advSWE-proj>
 - **Iteration:** 1 (Advanced Software Engineering)
@@ -76,6 +78,33 @@ Run these from the project root (the folder containing `pom.xml`).
 your code passes the style check, both bug finders and the coverage threshold. CI runs the
 same command on every pull request (see [Continuous integration](#continuous-integration-github-actions)).
 
+### Database
+
+Storage uses Spring Data JPA (Hibernate). The service reads its connection settings from
+environment variables, so **no database password is ever committed**:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DB_URL` | `jdbc:h2:mem:pollservice;DB_CLOSE_DELAY=-1` | JDBC URL. Use `jdbc:postgresql://<host>:5432/<database>` for PostgreSQL |
+| `DB_USER` | `sa` | Database user |
+| `DB_PASSWORD` | empty | Database password; in the cloud it comes from a secret, never from the repository |
+
+- **Without any variables** (`mvn spring-boot:run`, CI), the service uses an in-memory H2
+  database: nothing to install, but it starts empty every time.
+- **To keep data locally between runs**, use an H2 file:
+  `DB_URL=jdbc:h2:file:./data/pollservice mvn spring-boot:run`.
+- **With PostgreSQL**:
+  `DB_URL=jdbc:postgresql://localhost:5432/pollservice DB_USER=poll DB_PASSWORD=... mvn spring-boot:run`.
+
+Hibernate creates the tables on first start and adds new columns later
+(`spring.jpa.hibernate.ddl-auto=update`); it never drops data. The tables are `polls` with
+`poll_options`, `ballots` with `ballot_rankings`, and `clients`; the mapping is in
+`src/main/java/com/lecoders/poll/storage/`. Ids come from database sequences, and a unique
+constraint on (`poll_id`, `voter_id`) enforces one ballot per voter per poll even when several
+service instances write at once. Tests give every Spring test context its own empty
+in-memory H2 database (`src/test/resources/application.properties`), so they need no
+database server.
+
 ### Style checking (Checkstyle)
 
 - **Tool:** Checkstyle 10.21.1 via `maven-checkstyle-plugin` 3.6.0
@@ -129,11 +158,14 @@ configured in `pom.xml` and run as part of `mvn verify`, which **fails on any fi
   Javadoc on record compact constructors (`Ballot`, `Poll`, `CountResult`, `ResultResponse`) as
   belonging to nothing. That Javadoc is valid Java, and our Checkstyle ruleset *requires* it
   (`MissingJavadocMethod` covers compact constructors), so the two tools contradict each other.
-- **SpotBugs `EI_EXPOSE_REP2` in the constructors of `PollController`, `ResultsService` and
-  `RepositoryRankedBallotStore`** (excluded in `config/spotbugs/exclude.xml`). SpotBugs warns
-  that these constructors keep a reference to a mutable object passed in from outside. Those
-  objects are the Spring-managed repositories and clock, which are deliberately shared between
-  components; copying them would give each component its own empty data store.
+- **SpotBugs `EI_EXPOSE_REP2` in the constructors of `PollController`, `ResultsService`,
+  `RepositoryRankedBallotStore`, `ClientController`, `ApiKeyValidator` and the three
+  repositories `PollRepository`, `BallotRepository` and `ClientRepository`** (excluded in
+  `config/spotbugs/exclude.xml`). SpotBugs warns that these constructors keep a reference to a
+  mutable object passed in from outside. Those objects are the Spring-managed repositories
+  (including the Spring Data JPA repositories behind them) and clock, which are deliberately
+  shared between components; copying them would give each component its own empty data
+  store.
 
 **Before and after**
 
@@ -216,14 +248,19 @@ usage scenarios, and fourteen worked misuse examples.
 
 - **Framework:** JUnit 5 (Jupiter), including `@ParameterizedTest` with `@EnumSource`
 - **Mocking:** Mockito — `@Mock` with `MockitoExtension` in plain unit tests, and
-  `@MockitoBean` to replace repositories in Spring slice tests
+  `@MockitoBean` to replace repositories in Spring tests
 - **Assertions:** AssertJ (`assertThat`), plus MockMvc's `jsonPath` and `status` matchers
-- **HTTP:** `@WebMvcTest` with MockMvc for controller slices, and `@SpringBootTest` with
-  `TestRestTemplate` on a random port for real end-to-end HTTP
+- **HTTP:** `@SpringBootTest` with MockMvc (`@AutoConfigureMockMvc`) for controller tests,
+  and with `TestRestTemplate` on a random port for real end-to-end HTTP; both run the whole
+  application with its own in-memory database
+- **Database:** `@RepositoryTest` (`support/RepositoryTest.java`, built on `@DataJpaTest`)
+  runs repository tests against a real H2 database without wrapping each test in a
+  transaction, so every call commits as in production; tests that need ids to start at 1 add
+  `@DirtiesContext` to get an empty database per test
 - **Location:** `src/test/java/com/lecoders/poll/`, in packages that mirror the feature they
-  cover (`poll`, `ballot`, `delete`, `results`, `support`)
+  cover (`poll`, `ballot`, `client`, `delete`, `read`, `results`, `storage`, `support`)
 - **Test configuration:** `src/test/resources/application.properties` sets the API keys tests
-  use; `support/MockApiKeys.java` holds the header name and the fake keys shared across tests
+  use and gives every Spring test context its own empty in-memory database; `support/MockApiKeys.java` holds the header name and the fake keys shared across tests
 
 **Run them:**
 
@@ -232,21 +269,24 @@ mvn test     # tests plus the coverage report
 mvn verify   # tests, then Checkstyle and the branch-coverage gate
 ```
 
-The suite has **515 tests**. The test classes are listed below; for every input of every unit and endpoint, [docs/test-partitions.md](docs/test-partitions.md) lists its equivalence partitions and boundaries and the tests that cover each one.
+The test classes are listed below; for every input of every unit and endpoint,
+[docs/test-partitions.md](docs/test-partitions.md) lists its equivalence partitions and
+boundaries and the tests that cover each one. The suite has **522 tests**.
 
 | Test class | Tests | What it covers |
 |---|---|---|
 | `poll/CreatePollControllerTest` | 16 | `POST /polls` over MockMvc: 201 with `poll_id` and zero-based `option_ids`, all three counting methods, both client keys, and every 400/401 validation path (missing/blank question, missing/one/blank/`null`/duplicate options, missing/blank/unsupported counting method) |
-| `poll/PollRepositoryTest` | 6 | `PollRepository` directly: `save` assigns increasing ids and keeps fields, respects a supplied id, and `deleteById` removes only the target poll and reports whether it existed |
+| `poll/PollRepositoryTest` | 8 | `PollRepository` against a real database (empty for each test): `save` assigns ids from 1 and keeps fields, saving a poll with its id updates it (an unknown id is rejected), 50 options keep their order, and `deleteById` removes only the target poll and reports whether it existed |
 | `ballot/CastBallotControllerTest` | 28 | `POST /polls/{pollId}/ballots` over MockMvc: full and partial rankings, voting with another client's key, 401 cases, 404 for an unknown poll, and the 400 cases (missing/blank `voter_id`, missing/empty ranking, out-of-range/negative/`null`/duplicate option ids, repeat voter), plus that a rejected ballot does not block a later valid one; iteration 2 adds the strict-body cases (unknown fields, wrong JSON types, non-object bodies) end to end |
-| `ballot/BallotRepositoryTest` | 8 | `BallotRepository` directly: `saveIfFirstVote` id assignment and one-vote-per-poll enforcement, the same voter on different polls, and `deleteByPollId` removing only that poll's ballots and forgetting its voters |
+| `ballot/BallotRepositoryTest` | 10 | `BallotRepository` against a real database (empty for each test): `saveIfFirstVote` id assignment and one-vote-per-poll enforcement (including 20 simultaneous votes by one voter, of which exactly one is saved), the same voter on different polls, ranking order and submitting key stored, and `deleteByPollId` removing only that poll's ballots and forgetting its voters |
 | `delete/DeletePollControllerTest` | 8 | `DELETE /polls/{pollId}` with both repositories replaced by Mockito mocks: the 200 response body, that the poll is deleted *before* its ballots, 401 for a non-owner/missing/blank/unknown key, 404 for an unknown poll, 400 for a non-numeric id, and that rejected calls delete nothing |
-| `delete/DeletePollFlowTest` | 4 | Delete against the real in-memory repositories: `ballots_deleted` counts, and that after deletion casting a ballot and deleting again both 404 while a non-owner's failed delete leaves the poll usable |
+| `delete/DeletePollFlowTest` | 4 | Delete against the real repositories and database: `ballots_deleted` counts, and that after deletion casting a ballot and deleting again both 404 while a non-owner's failed delete leaves the poll usable |
 | `delete/DeletePollPartitionsTest` | 13 | `DELETE /polls/{pollId}` boundaries through the whole application (only the clock replaced), grouped with `@Nested` classes: poll ids 0, -1 and the largest `long` (404) and fraction, overflow and blank (400); the owner's key with surrounding spaces or in another case (401, poll kept); an unknown key on an unknown poll (401, not 404); polls with 0, 1 and 25 ballots; and a closed poll (owner can still delete, others cannot) |
 | `results/CountingAlgorithmsTest` | 39 | `CountingAlgorithms` as pure functions: hand-calculated plurality, Borda and multi-round ranked-choice elections, exhausted ballots, immediate majorities, tie handling, and rejection of invalid options, rankings and methods; iteration 2 adds partition and boundary cases (majority just below, at and above half, a three-way first-round tie, a tie for last place, exhausted ballots, two-option polls, one-ballot and partial rankings, empty polls, each invalid option and ranking partition) and checks every method against the shared `ResultsTestFixtures` elections |
 | `results/ResultsServiceTest` | 34 | `ResultsService` with a mocked repository and ballot store: method validated before storage is touched, 404 for an unknown poll, the requested method honoured over the stored one, and corrupt stored data mapped to 500; iteration 2 adds partitions of the method input (invalid methods never touch storage), absent poll ids, empty polls and corrupt stored rankings |
 | `results/ResultsHttpTest` | 8 | Full-stack HTTP: create, cast and count over a real port for all three methods, ranked-choice rounds, an empty poll, 400/401/404 handling, that rejected ballots do not change results, and that deleting one poll does not affect another |
 | `results/StorageAndAuthTest` | 3 | Storage and auth invariants: ballot snapshots are immutable and isolated per poll, a caller cannot mutate a saved poll's option order, and an empty key list denies everyone |
+| `storage/DataSurvivesRestartTest` | 3 | Persistence across a restart: starts the whole application (without its web server) on an H2 database **file**, writes data, shuts down and starts again on the same file. Polls (question, option order, closing time, owner), ballots (rankings, submitting key), client keys and results are all still there; the one-vote rule still applies; new ids continue after the old ones; deleted polls stay deleted |
 | `read/PollViewTest` | 15 | Unit tests of `PollView.of`, which turns a stored poll into the `GET /polls/{pollId}` response: options numbered 0 to n-1 for 2 (minimum) and 10 options, no closing time vs. one reported in UTC, the clock 1 ms before, exactly at and 1 ms after closing, the creator's key vs. other, null, empty, wrong-case and padded keys for `is_owner`, and an options list that cannot be changed afterwards |
 | `read/ReadPollControllerTest` | 24 | `GET /polls/{pollId}` through the whole application with only the clock replaced (`MutableClock`), grouped with `@Nested` classes by input. Poll id: existing, unknown (999999, 0, -1, the largest `long`), deleted, and not a `long` (letters, fraction, overflow, blank). API key: missing, blank, unknown (also on an unknown poll, so 401 wins over 404), another client (`is_owner` false, creator's key never returned). Closing time: shown in UTC; open 1 ms before, closed at and after. With other endpoints: option ids read back are the ones ballots and results use, reads are repeatable and change nothing, `POST`/`PUT` get 405 |
 | `poll/PollClosingTimeTest` | 8 | Unit tests of `Poll.isClosedAt` (no closing time; 1 day and 1 ms before, exactly at, 1 ms and 1 day after the closing time) and of `PollRepository.save` keeping the closing time |
@@ -256,7 +296,7 @@ The suite has **515 tests**. The test classes are listed below; for every input 
 | `ballot/CastBallotRequestTest` | 47 | Unit tests of `CastBallotRequest.parse`, grouped with `@Nested` classes by input (body shape, `voter_id`, `ranked_option_ids`): valid and invalid partitions with boundaries, e.g. option ids at both ends of the range and out of range, `voter_id` of 1 character, exactly 100, 101, and over 100 only because of padding, fractional and non-numeric option ids, non-string `voter_id`, non-array rankings and non-object bodies |
 | `results/CountingMethodTest` | 13 | Partitions of the `counting_method` wire value: the three exact valid names, and missing, empty, wrong-case, whitespace-padded and unknown values |
 | `results/ResultsControllerPartitionsTest` | 18 | `GET /polls/{pollId}/results` input partitions through Spring MVC with the real service and repositories (no test doubles): ten invalid `counting_method` values on an existing poll (400), non-numeric and overflowing poll ids (400), and representable but unknown poll ids (404) |
-| `results/ResultsIntegrationTest` | 5 | Internal integration of the real in-memory repositories, ballot store and `ResultsService` (no test doubles): reuses the hand-calculated elections from `ResultsTestFixtures` that the unit tests check, and checks deletion, isolation between polls, and that new ballots do not change earlier results |
+| `results/ResultsIntegrationTest` | 5 | Internal integration of the real repositories and database, ballot store and `ResultsService` (no test doubles): reuses the hand-calculated elections from `ResultsTestFixtures` that the unit tests check, and checks deletion, isolation between polls, and that new ballots do not change earlier results |
 | `results/TieHandlingTest` | 17 | Ties in `CountingAlgorithms`: no ballots (no winner, no tie), a clear winner with lower places tied, two- and three-way ties for first in plurality, a Borda tie on points while plurality has a winner, ranked-choice ties in round 1 and in the final round, last-place ties settled by the most recent earlier round that differs, and the highest-id fallback when they were level in every round |
 | `results/TieResultsHttpTest` | 3 | Ties through the whole application and the results JSON: `winning_option_id` is `null` and `tied_option_ids` lists the tied options for plurality and ranked choice, a third ballot breaks the tie, and an empty poll has `[]` |
 | `client/RegisterClientRequestTest` | 28 | Unit tests of `RegisterClientRequest.parse`, grouped with `@Nested` classes by input (body, `client_name`): non-object bodies, unknown fields, missing/`null`/blank/non-string names, trimming, non-ASCII names, and the length boundaries 1, 100, 101 and 100-only-after-trimming |
@@ -317,16 +357,13 @@ run of the full build.
 | SpotBugs, before / after fixes | `reports/static-analysis/before/spotbugsXml.xml`, `reports/static-analysis/after/spotbugsXml.xml` | `mvn compile spotbugs:spotbugs`, then copy `target/spotbugsXml.xml` |
 | CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
-These were produced by the most recent local runs of `mvn clean verify` (6 December 2026,
-after the delete and client-registration partition tests) and of the Newman command above,
-which reported:
+The latest local `mvn clean verify` run (7 December 2026) reported:
 
-- **515 tests, 0 failures** and `BUILD SUCCESS`
+- **522 tests, 0 failures** and `BUILD SUCCESS`
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
-- **Branch coverage 220 of 222 = 99.10%**, against the 80% gate in `pom.xml`
-  (lines 399/402 = 99.25%, instructions 2025/2031 = 99.70%)
-- **112 Postman requests, 202 assertions, 0 failures**
+- **Branch coverage 217 of 218 = 99.54%**, against the 80% gate in `pom.xml`
+  (lines 425/427 = 99.53%, instructions 2090/2095 = 99.76%)
 
 Open `reports/jacoco/index.html` in a browser for the per-class breakdown. CI produces the
 same reports on every pull request (download `ci-reports` from the run).
@@ -347,9 +384,10 @@ under `src/` was written for this project.
 
 **All libraries are fetched by Maven from Maven Central at build time and none are vendored**
 — there is no `lib/` directory and no committed `.jar` files. The dependencies are the
-Spring Boot 3.5.6 starters (`spring-boot-starter-web` and `spring-boot-starter-test`, the
-latter supplying JUnit 5, Mockito, AssertJ, JSONPath and MockMvc), with Checkstyle 10.21.1
-and JaCoCo 0.8.13 pulled in by their Maven plugins.
+Spring Boot 3.5.6 starters (`spring-boot-starter-web`, `spring-boot-starter-data-jpa` and
+`spring-boot-starter-test`, the last supplying JUnit 5, Mockito, AssertJ, JSONPath and
+MockMvc), the PostgreSQL and H2 JDBC drivers, with Checkstyle 10.21.1, JaCoCo 0.8.13, PMD and
+SpotBugs pulled in by their Maven plugins.
 
 ---
 

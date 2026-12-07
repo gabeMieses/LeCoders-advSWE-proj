@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BallotEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">poll-service</a> &gt; <a href="index.source.html" class="el_package">com.lecoders.poll.storage</a> &gt; <span class="el_source">BallotEntity.java</span></div><h1>BallotEntity.java</h1><pre class="source lang-java linenums">package com.lecoders.poll.storage;
+
+import com.lecoders.poll.Ballot;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A row of the {@code ballots} table. The ranking lives in {@code ballot_rankings}, one row
+ * per ranked option, kept in preference order by {@code rank_position}.
+ *
+ * &lt;p&gt;The unique constraint on ({@code poll_id}, {@code voter_id}) is what enforces one ballot
+ * per voter per poll, even when several service instances write to the same database at
+ * once. {@code poll_id} is indexed but is not a foreign key: deleting a poll deletes its
+ * ballots explicitly.
+ *
+ * &lt;p&gt;AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+ */
+@Entity
+@Table(name = &quot;ballots&quot;,
+        uniqueConstraints = @UniqueConstraint(name = &quot;uk_ballots_poll_voter&quot;,
+                columnNames = {&quot;poll_id&quot;, &quot;voter_id&quot;}),
+        indexes = @Index(name = &quot;ix_ballots_poll&quot;, columnList = &quot;poll_id&quot;))
+public class BallotEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = &quot;ballot_id_seq&quot;)
+    @SequenceGenerator(name = &quot;ballot_id_seq&quot;, sequenceName = &quot;ballot_id_seq&quot;,
+            allocationSize = 1)
+    private Long id;
+
+    @Column(name = &quot;poll_id&quot;, nullable = false)
+    private long pollId;
+
+    @Column(name = &quot;voter_id&quot;, nullable = false, length = 100)
+    private String voterId;
+
+<span class="fc" id="L51">    @ElementCollection(fetch = FetchType.EAGER)</span>
+    @CollectionTable(name = &quot;ballot_rankings&quot;, joinColumns = @JoinColumn(name = &quot;ballot_id&quot;))
+    @OrderColumn(name = &quot;rank_position&quot;)
+    @Column(name = &quot;option_id&quot;, nullable = false)
+    private List&lt;Integer&gt; rankedOptionIds = new ArrayList&lt;&gt;();
+
+    @Column(name = &quot;api_key&quot;)
+    private String apiKey;
+
+    /** For JPA only. */
+<span class="fc" id="L61">    protected BallotEntity() {</span>
+        // Required by JPA, which creates the object and then fills in its fields.
+<span class="fc" id="L63">    }</span>
+
+    /**
+     * Creates the row for a new ballot. The ballot's own id is ignored; the database assigns
+     * one.
+     *
+     * @param ballot the ballot to store
+     */
+<span class="fc" id="L71">    public BallotEntity(Ballot ballot) {</span>
+<span class="fc" id="L72">        pollId = ballot.pollId();</span>
+<span class="fc" id="L73">        voterId = ballot.voterId();</span>
+<span class="fc" id="L74">        rankedOptionIds = new ArrayList&lt;&gt;(ballot.rankedOptionIds());</span>
+<span class="fc" id="L75">        apiKey = ballot.apiKey();</span>
+<span class="fc" id="L76">    }</span>
+
+    /**
+     * Converts the row back into the record the rest of the service uses.
+     *
+     * @return the ballot, with its database id
+     */
+    public Ballot toBallot() {
+<span class="fc" id="L84">        return new Ballot(id, pollId, voterId, List.copyOf(rankedOptionIds), apiKey);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
