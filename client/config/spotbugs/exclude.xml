@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
     SpotBugs findings excluded as false positives in the client, each with its reason.
-    Empty: nothing is excluded.
+
+    EI_EXPOSE_REP2 in the PollClientCli constructor: SpotBugs warns that it stores the
+    PrintStreams passed in (out and err) instead of copies. Writing to the caller's streams is
+    the point: main passes System.out and System.err, and the tests pass in-memory streams
+    so they can check what was printed. A copy would print somewhere nobody reads. Only this
+    constructor is excluded, nothing else.
 
     AI-generated with Claude Code (Opus 5.5); reviewed and tested by Jason Dixon.
 -->
 <FindBugsFilter>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="com.lecoders.client.PollClientCli"/>
+        <Method name="&lt;init&gt;"/>
+    </Match>
 </FindBugsFilter>
