@@ -242,6 +242,24 @@ usage scenarios, and fourteen worked misuse examples.
 
 ---
 
+## Client program
+
+[`client/`](client/) holds the client program: an **election simulator** that registers its
+own API key, creates polls, casts simulated or real ranked ballots, and counts the same
+ballots by plurality, ranked choice and Borda side by side (`compare`) to show when the
+counting method changes the winner. It is a separate Maven project that uses the service
+only through the HTTP API above, and several instances can run at once, each with its own key.
+
+```bash
+cd client && mvn package
+java -jar target/poll-client.jar help
+```
+
+**See [client/README.md](client/README.md)** for building, every command with examples,
+connecting to the cloud deployment, running several instances, and the client's tests.
+
+---
+
 ## Testing
 
 ### Unit and integration tests
