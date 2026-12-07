@@ -4,6 +4,7 @@
 #                     gate, Checkstyle, PMD and SpotBugs (any failure fails the build)
 #   2. start the service and run the Postman API tests with Newman
 #   3. upload every report as a downloadable workflow artifact
+# A second job ("client") builds and tests the election simulator client in client/.
 #
 # AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 name: CI
@@ -86,4 +87,37 @@ jobs:
             target/spotbugsXml.xml
             target/newman/
             service.log
+          if-no-files-found: warn
+  # The election simulator client (client/) is a separate Maven project, so it builds in its
+  # own job: compile, unit tests, 80% branch-coverage gate, Checkstyle, PMD and SpotBugs.
+  # AI-generated with Claude Code (Opus 5.5); reviewed and tested by Jason Dixon.
+  client:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Build and test the client (mvn verify)
+        working-directory: client
+        run: mvn -B verify
+
+      - name: Upload client reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-reports
+          path: |
+            client/target/surefire-reports/
+            client/target/site/jacoco/
+            client/target/checkstyle-result.xml
+            client/target/pmd.xml
+            client/target/spotbugsXml.xml
           if-no-files-found: warn
