@@ -30,6 +30,10 @@
         <!-- Static analysis bug finders (iteration 2). -->
         <pmd.plugin.version>3.28.0</pmd.plugin.version>
         <spotbugs.plugin.version>4.9.8.1</spotbugs.plugin.version>
+        <!-- Overrides Spring Boot's 1.21.3, which Docker Engine 29+ rejects ("Status 400") because
+             it asks for an older Docker API version than Docker 29 accepts. 1.21.4 fixes it.
+             AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses. -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencies>
@@ -61,6 +65,25 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- External integration tests against a real PostgreSQL started in Docker by
+             Testcontainers (iteration 2). Versions come from the Spring Boot parent.
+             AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

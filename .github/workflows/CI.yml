@@ -1,7 +1,9 @@
 # Continuous integration for the LeCoders poll service.
 # Runs on every push and pull request to main:
-#   1. mvn verify  -> compile, all JUnit tests (unit, class, integration), JaCoCo branch-coverage
-#                     gate, Checkstyle, PMD and SpotBugs (any failure fails the build)
+#   1. mvn verify  -> compile, all JUnit tests (unit, class, integration, and the external
+#                     integration tests against PostgreSQL in Docker via Testcontainers), JaCoCo
+#                     branch-coverage gate, Checkstyle, PMD and SpotBugs (any failure fails the
+#                     build), then a check that the PostgreSQL tests really ran
 #   2. start the service and run the Postman API tests with Newman
 #   3. upload every report as a downloadable workflow artifact
 # A second job ("client") builds and tests the election simulator client in client/.
@@ -32,6 +34,24 @@ jobs:
 
       - name: Build, test, coverage, style check and static analysis (mvn verify)
         run: mvn -B verify
+
+      # The PostgreSQL tests (Testcontainers) skip themselves when Docker is missing, so a
+      # developer without Docker can still build. Here Docker is always present, so a skip
+      # means something is wrong: fail instead of passing silently.
+      # AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
+      - name: Check the PostgreSQL integration tests ran against a real database
+        run: |
+          shopt -s nullglob
+          reports=(target/surefire-reports/TEST-com.lecoders.poll.postgres.*.xml)
+          if [ ${#reports[@]} -eq 0 ]; then
+            echo "::error::No PostgreSQL integration test reports found"; exit 1
+          fi
+          for report in "${reports[@]}"; do
+            if ! grep -q '<testsuite [^>]*skipped="0"' "$report"; then
+              echo "::error::$report was skipped (is Docker available?)"; exit 1
+            fi
+          done
+          echo "PostgreSQL integration tests ran: ${reports[*]}"
 
       - name: Start the service
         run: |
