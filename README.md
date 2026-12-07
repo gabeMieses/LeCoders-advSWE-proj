@@ -358,6 +358,15 @@ results assertions expect exactly the ballots cast earlier in the run, and the d
 removes a poll permanently, so individual requests do not pass in isolation or on a second
 run against the same server.
 
+### Client tests and end-to-end checklist
+
+The client program has its own unit tests (JUnit 5, Mockito, a fake HTTP server), run by
+`mvn verify` in `client/` and by the `client` CI job; see
+[client/README.md](client/README.md#testing-and-tools). The client and the service are tested
+together by hand with [docs/E2E-CHECKLIST.md](docs/E2E-CHECKLIST.md): 36 steps run through
+the client's command line against a running service, with exact commands, expected output,
+a fixed election whose winners were worked out by hand, and a record of each run.
+
 ---
 
 ## Reports
