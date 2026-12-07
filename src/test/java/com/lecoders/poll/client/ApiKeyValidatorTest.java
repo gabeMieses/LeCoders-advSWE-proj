@@ -6,11 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.lecoders.poll.ApiKeyValidator;
 import com.lecoders.poll.ClientRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,14 +23,18 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
  */
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import(ClientRepository.class)
 class ApiKeyValidatorTest {
 
+    @Autowired
     private ClientRepository clients;
     private ApiKeyValidator noConfiguredKeys;
 
     @BeforeEach
     void setUp() {
-        clients = new ClientRepository();
         noConfiguredKeys = new ApiKeyValidator("", clients);
     }
 

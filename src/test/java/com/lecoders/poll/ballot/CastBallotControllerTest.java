@@ -6,28 +6,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.lecoders.poll.ApiKeyValidator;
-import com.lecoders.poll.BallotRepository;
-import com.lecoders.poll.ClientRepository;
-import com.lecoders.poll.PollController;
-import com.lecoders.poll.PollRepository;
 import com.lecoders.poll.support.MockApiKeys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
-@WebMvcTest(controllers = PollController.class,
-        properties = "poll.api-keys=" + MockApiKeys.CLIENT_A + "," + MockApiKeys.CLIENT_B)
-@Import({PollRepository.class, BallotRepository.class, ApiKeyValidator.class,
-        ClientRepository.class})
+// Full application with its own in-memory database (iteration 2 persistent storage);
+// switched from @WebMvcTest by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@SpringBootTest(properties = "poll.api-keys=" + MockApiKeys.CLIENT_A + "," + MockApiKeys.CLIENT_B)
+@AutoConfigureMockMvc
 class CastBallotControllerTest {
 
     @Autowired

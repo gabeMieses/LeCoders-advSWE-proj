@@ -1,21 +1,27 @@
 package com.lecoders.poll.poll;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
+import com.lecoders.poll.support.RepositoryTest;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 
+// Runs against a real (in-memory H2) database since iteration 2 persistent storage;
+// converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+@RepositoryTest
+@Import(PollRepository.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class PollRepositoryTest {
 
+    @Autowired
     private PollRepository polls;
-
-    @BeforeEach
-    void setUp() {
-        polls = new PollRepository();
-    }
 
     private static Poll newPoll(String question) {
         return new Poll(null, question, List.of("A", "B"), "key", "borda");
@@ -43,9 +49,33 @@ class PollRepositoryTest {
 
     @Test
     void save_pollWithId_keepsThatId() {
-        Poll saved = polls.save(new Poll(42L, "Q?", List.of("A", "B"), "key", "borda"));
+        Poll saved = polls.save(newPoll("Q?"));
 
-        assertThat(saved.id()).isEqualTo(42L);
+        Poll updated = polls.save(new Poll(saved.id(), "Changed?", List.of("C", "D", "E"),
+                "key", "plurality"));
+
+        assertThat(updated.id()).isEqualTo(saved.id());
+        assertThat(polls.findById(saved.id())).contains(updated);
+        assertThat(updated.options()).containsExactly("C", "D", "E");
+    }
+
+    // AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+    @Test
+    void save_unknownId_isRejected() {
+        assertThatThrownBy(() -> polls.save(new Poll(42L, "Q?", List.of("A", "B"), "key",
+                "borda"))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
+    @Test
+    void save_keepsOptionOrderForFiftyOptions() {
+        List<String> options = IntStream.range(0, 50)
+                .mapToObj(i -> "option " + (49 - i)).toList();
+
+        Poll saved = polls.save(new Poll(null, "Q?", options, "key", "borda"));
+
+        assertThat(polls.findById(saved.id()).orElseThrow().options())
+                .containsExactlyElementsOf(options);
     }
 
     // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Jason Dixon.
