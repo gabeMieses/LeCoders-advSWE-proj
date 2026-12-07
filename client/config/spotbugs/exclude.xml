@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SpotBugs findings excluded as false positives in the client, each with its reason.
+    Empty: nothing is excluded.
+
+    AI-generated with Claude Code (Opus 5.5); reviewed and tested by Jason Dixon.
+-->
+<FindBugsFilter>
+</FindBugsFilter>
