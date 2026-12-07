@@ -13,21 +13,9 @@ README; #42, the end-to-end checklist for the client against the service. All on
 | Where we got it | <https://claude.com/claude-code>, signed in with a personal Claude account |
 | Date used | 2026-12-07, one session (the same session as my iteration 1 work, continued) |
 
-## Prompts
-
-These are my prompts, word for word:
-
-1. I shared eight screenshots of our team chat about splitting up iteration 2, and wrote:
-   > tell me your plans of what to do before doing it, ofc youll need to get up to date i believe
-2. After reading Claude's plan:
-   > i think I'll take 39 41 and 42, I also just approved to 2 pr's, so take a look
-
-My standing instruction from iteration 1 also applied: commits go under my name only, with no
-AI co-author line, and the work is split into separate commits.
-
 ## How I used it
 
-1. **Catching up and planning.** Claude read the chat screenshots, the open issues, and the
+1. **Catching up and planning.** Claude read the open issues and the
    commits merged since iteration 1, including the two PRs I had just approved (#65, #66).
    It proposed a plan before writing any code. I chose the three issues I would take.
 2. **Design (proposed by Claude, which I accepted):**
