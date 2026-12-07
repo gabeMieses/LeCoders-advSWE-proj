@@ -4,7 +4,10 @@ import static com.lecoders.client.PollViewTest.json;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -334,6 +338,198 @@ class PollClientCliTest {
             cli.run("--instance", "bob", "show", "5");
 
             assertThat(connections).containsExactly("http://localhost:8080 key-bob");
+        }
+    }
+
+    @Nested
+    class SimulateAndCompare {
+
+        @BeforeEach
+        void register() throws Exception {
+            registerInstance("default", "key-default");
+        }
+
+        private List<List<Integer>> castRankings(int expectedBallots) throws Exception {
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<List<Integer>> rankings = ArgumentCaptor.forClass(List.class);
+            verify(service, times(expectedBallots)).castBallot(eq(5L), anyString(),
+                    rankings.capture());
+            return rankings.getAllValues();
+        }
+
+        @Test
+        void simulate_castsCountBallotsWithPrefixedVoterIds() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+            when(service.castBallot(eq(5L), anyString(), any())).thenReturn(json(
+                    "{\"ballot_id\":1}"));
+
+            int code = cli.run("simulate", "5", "3", "--seed", "1", "--voter-prefix", "p-",
+                    "--weights", "1,2,3", "--max-rank", "2");
+
+            assertThat(code).isEqualTo(PollClientCli.OK);
+            verify(service).castBallot(eq(5L), eq("p-1"), any());
+            verify(service).castBallot(eq(5L), eq("p-3"), any());
+            assertThat(castRankings(3)).allMatch(ranking -> ranking.size() == 2);
+            assertThat(out()).contains("seed 1").contains("popularity 3.00")
+                    .contains("Cast 3 ballot(s): 3 accepted, 0 rejected.");
+        }
+
+        @Test
+        void simulate_sameSeed_castsSameBallots() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+            when(service.castBallot(eq(5L), anyString(), any())).thenReturn(json(
+                    "{\"ballot_id\":1}"));
+
+            cli.run("simulate", "5", "10", "--seed", "77", "--voter-prefix", "a-");
+            cli.run("simulate", "5", "10", "--seed", "77", "--voter-prefix", "b-");
+
+            List<List<Integer>> all = castRankings(20);
+            assertThat(all.subList(0, 10)).isEqualTo(all.subList(10, 20));
+            assertThat(all).allMatch(ranking -> ranking.size() == 3);
+        }
+
+        @Test
+        void simulate_withoutSeed_picksAndPrintsOne() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+            when(service.castBallot(eq(5L), anyString(), any())).thenReturn(json(
+                    "{\"ballot_id\":1}"));
+
+            int code = cli.run("simulate", "5", "1");
+
+            assertThat(code).isEqualTo(PollClientCli.OK);
+            assertThat(out()).containsPattern("seed -?\\d+, voter ids sim-[0-9a-f]+-1");
+        }
+
+        @Test
+        void simulate_rejectedBallots_reportedAndFail() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+            when(service.castBallot(eq(5L), anyString(), any()))
+                    .thenReturn(json("{\"ballot_id\":1}"))
+                    .thenThrow(new ServiceException(400, "voter p-2 has already voted"));
+
+            int code = cli.run("simulate", "5", "2", "--seed", "3", "--voter-prefix", "p-");
+
+            assertThat(code).isEqualTo(PollClientCli.FAILED);
+            assertThat(out()).contains("2 ballot(s): 1 accepted, 1 rejected.");
+            assertThat(err()).contains("rejected p-2: 400: voter p-2 has already voted");
+        }
+
+        @Test
+        void simulate_serviceUnreachable_stopsAtOnce() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+            when(service.castBallot(eq(5L), anyString(), any())).thenThrow(new ServiceException(
+                    ServiceException.NO_RESPONSE, "could not reach the poll service"));
+
+            int code = cli.run("simulate", "5", "50", "--seed", "3");
+
+            assertThat(code).isEqualTo(PollClientCli.FAILED);
+            castRankings(1);
+            assertThat(err()).contains("could not reach the poll service");
+        }
+
+        @Test
+        void simulate_closedPoll_castsNothing() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON.replace("\"closed\":false",
+                    "\"closed\":true")));
+
+            int code = cli.run("simulate", "5", "10");
+
+            assertThat(code).isEqualTo(PollClientCli.FAILED);
+            assertThat(err()).contains("poll 5 is closed");
+            verify(service, never()).castBallot(anyLong(), anyString(), any());
+        }
+
+        @Test
+        void simulate_badArguments_areUsageErrors() throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+
+            assertThat(cli.run("simulate", "5", "0")).isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "ten")).isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "10001")).isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "3", "--seed", "x")).isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "3", "--weights", "1,2"))
+                    .isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "3", "--weights", "1,0,2"))
+                    .isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "3", "--weights", "1,x,2"))
+                    .isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "3", "--weights", "1,Infinity,2"))
+                    .isEqualTo(PollClientCli.USAGE);
+            assertThat(cli.run("simulate", "5", "3", "--max-rank", "0"))
+                    .isEqualTo(PollClientCli.USAGE);
+            assertThat(err()).contains("COUNT must be at least 1: 0")
+                    .contains("--weights needs one number per option (3)")
+                    .contains("--weights must be positive");
+            verify(service, never()).castBallot(anyLong(), anyString(), any());
+        }
+
+        private void stubResults(String plurality, String rankedChoice, String borda)
+                throws Exception {
+            when(service.getPoll(5)).thenReturn(json(POLL_JSON));
+            when(service.getResults(5, "plurality")).thenReturn(json(plurality));
+            when(service.getResults(5, "ranked_choice")).thenReturn(json(rankedChoice));
+            when(service.getResults(5, "borda")).thenReturn(json(borda));
+        }
+
+        @Test
+        void compare_methodsDisagree_saysOutcomeChanges() throws Exception {
+            stubResults("""
+                    {"winning_option_id":0,"tied_option_ids":[],"counts":{"0":4,"1":3,"2":2},
+                     "total_ballots":9,"rounds":[],"closed":false}""", """
+                    {"winning_option_id":1,"tied_option_ids":[],"counts":{"0":4,"1":5},
+                     "total_ballots":9,"rounds":[{"round":1},{"round":2}],"closed":false}""", """
+                    {"winning_option_id":1,"tied_option_ids":[],"counts":{"0":9,"1":12,"2":6},
+                     "total_ballots":9,"rounds":[],"closed":false}""");
+
+            int code = cli.run("compare", "5");
+
+            assertThat(code).isEqualTo(PollClientCli.OK);
+            assertThat(out()).contains("9 ballot(s), voting still open")
+                    .containsPattern("plurality +Dust \\(0\\) +Dust \\(0\\) 4")
+                    .containsPattern("ranked_choice +Inferno \\(1\\) .*\\(after 2 rounds\\)")
+                    .containsPattern("borda +Inferno \\(1\\)")
+                    .contains("The counting method changes the outcome.");
+        }
+
+        @Test
+        void compare_methodsAgree_namesTheWinner() throws Exception {
+            String result = """
+                    {"winning_option_id":2,"tied_option_ids":[],"counts":{"2":3},
+                     "total_ballots":3,"rounds":[],"closed":true}""";
+            stubResults(result, result, result);
+
+            cli.run("compare", "5");
+
+            assertThat(out()).contains("poll closed (final)")
+                    .contains("All three methods agree: Nuke (2).");
+        }
+
+        @Test
+        void compare_tieVersusWinner_countsAsChange() throws Exception {
+            String tie = """
+                    {"winning_option_id":null,"tied_option_ids":[0,1],"counts":{"0":1,"1":1},
+                     "total_ballots":2,"rounds":[],"closed":false}""";
+            stubResults(tie, tie, """
+                    {"winning_option_id":0,"tied_option_ids":[],"counts":{"0":3,"1":2},
+                     "total_ballots":2,"rounds":[],"closed":false}""");
+
+            cli.run("compare", "5");
+
+            assertThat(out()).contains("tie: Dust (0), Inferno (1)")
+                    .contains("The counting method changes the outcome.");
+        }
+
+        @Test
+        void compare_noBallots_saysNothingToCompare() throws Exception {
+            String empty = """
+                    {"winning_option_id":null,"tied_option_ids":[],"counts":{"0":0,"1":0,"2":0},
+                     "total_ballots":0,"rounds":[],"closed":false}""";
+            stubResults(empty, empty, empty);
+
+            cli.run("compare", "5");
+
+            assertThat(out()).contains("no ballots yet")
+                    .contains("No ballots yet, so there is nothing to compare.");
         }
     }
 

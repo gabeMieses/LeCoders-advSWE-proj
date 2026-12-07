@@ -7,10 +7,12 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiFunction;
 
 /**
@@ -42,6 +44,8 @@ public class PollClientCli {
     static final String DEFAULT_CLIENT_NAME = "Election Simulator";
     static final String DEFAULT_METHOD = "ranked_choice";
     static final List<String> COUNTING_METHODS = List.of("plurality", "ranked_choice", "borda");
+
+    static final int MAX_SIMULATED_BALLOTS = 10_000;
 
     private static final Set<String> GLOBAL_OPTIONS = Set.of("instance", "url");
 
@@ -104,6 +108,10 @@ public class PollClientCli {
             case "vote" -> vote(line);
             case "results" -> results(line);
             case "delete" -> delete(line);
+            case "simulate" -> {
+                return simulate(line);
+            }
+            case "compare" -> compare(line);
             default -> throw new UsageException("unknown command '" + line.command() + "'");
         }
         return OK;
@@ -205,6 +213,104 @@ public class PollClientCli {
                 deleted.path("ballots_deleted").asInt());
     }
 
+    /**
+     * Casts {@code COUNT} random ballots from simulated voters. Returns {@link #FAILED} if any
+     * ballot was rejected, and stops early if the service cannot be reached.
+     */
+    private int simulate(CommandLine line) throws UsageException, ServiceException, IOException {
+        line.requireOnlyOptions(with("seed", "weights", "max-rank", "voter-prefix"));
+        line.requireArgumentCount(2, 2, "simulate POLL_ID COUNT [--seed N] [--weights W,W,...]"
+                + " [--max-rank K] [--voter-prefix P]");
+        long pollId = pollId(line.arguments().get(0));
+        int count = positiveInt(line.arguments().get(1), "COUNT");
+        if (count > MAX_SIMULATED_BALLOTS) {
+            throw new UsageException("COUNT must be at most " + MAX_SIMULATED_BALLOTS);
+        }
+        String seedText = line.option("seed", null);
+        long seed = seedText == null ? ThreadLocalRandom.current().nextLong()
+                : longValue(seedText, "--seed");
+        // A fresh prefix per run, so running simulate twice never reuses a voter id.
+        String runId = Long.toHexString(ThreadLocalRandom.current().nextLong() & 0xffffffL);
+        String prefix = line.option("voter-prefix", "sim-" + runId + "-");
+
+        PollService service = service(line);
+        JsonNode pollJson = service.getPoll(pollId);
+        if (pollJson.path("closed").asBoolean()) {
+            throw new ServiceException(400,
+                    "poll " + pollId + " is closed; no ballots can be cast");
+        }
+        PollView poll = PollView.of(pollJson);
+        int optionCount = poll.optionIds().size();
+        int maxRank = positiveInt(line.option("max-rank", Integer.toString(optionCount)),
+                "--max-rank");
+        BallotGenerator generator = new BallotGenerator(seed);
+        String weightsText = line.option("weights", null);
+        List<Double> weights = weightsText == null ? generator.randomWeights(optionCount)
+                : weights(weightsText, optionCount);
+
+        out.printf("Simulating %d voter(s) on poll %d (seed %d, voter ids %s1..%s%d)%n", count,
+                pollId, seed, prefix, prefix, count);
+        for (int optionId : poll.optionIds()) {
+            out.printf("  %-28s popularity %.2f%n", poll.name(optionId), weights.get(optionId));
+        }
+        int accepted = 0;
+        List<String> rejections = new ArrayList<>();
+        for (int i = 1; i <= count; i++) {
+            try {
+                service.castBallot(pollId, prefix + i, generator.ranking(weights, maxRank));
+                accepted++;
+            } catch (ServiceException e) {
+                if (e.status() == ServiceException.NO_RESPONSE) {
+                    throw e;
+                }
+                rejections.add(prefix + i + ": " + e.describe());
+            }
+        }
+        out.printf("Cast %d ballot(s): %d accepted, %d rejected.%n", count, accepted,
+                rejections.size());
+        rejections.stream().limit(5).forEach(reason -> err.println("  rejected " + reason));
+        return rejections.isEmpty() ? OK : FAILED;
+    }
+
+    /** Counts the poll with all three methods and says whether the winner changes. */
+    private void compare(CommandLine line) throws UsageException, ServiceException, IOException {
+        line.requireOnlyOptions(GLOBAL_OPTIONS);
+        line.requireArgumentCount(1, 1, "compare POLL_ID");
+        long pollId = pollId(line.arguments().get(0));
+        PollService service = service(line);
+        PollView poll = PollView.of(service.getPoll(pollId));
+        Map<String, JsonNode> results = new LinkedHashMap<>();
+        for (String method : COUNTING_METHODS) {
+            results.put(method, service.getResults(pollId, method));
+        }
+
+        JsonNode any = results.get(COUNTING_METHODS.get(0));
+        out.printf("Poll %d: %s%n", poll.pollId(), poll.question());
+        out.printf("%d ballot(s), %s%n", any.path("total_ballots").asInt(),
+                any.path("closed").asBoolean() ? "poll closed (final)" : "voting still open");
+        out.printf("  %-15s %-30s %s%n", "METHOD", "WINNER", "SCORES");
+        for (Map.Entry<String, JsonNode> entry : results.entrySet()) {
+            out.printf("  %-15s %-30s %s%n", entry.getKey(), poll.outcome(entry.getValue()),
+                    scores(poll, entry.getValue()));
+        }
+
+        if (any.path("total_ballots").asInt() == 0) {
+            out.println("No ballots yet, so there is nothing to compare.");
+            return;
+        }
+        Set<List<Integer>> distinctWinners = new HashSet<>();
+        results.values().forEach(result -> distinctWinners.add(PollView.winners(result)));
+        out.println(distinctWinners.size() == 1
+                ? "All three methods agree: " + poll.outcome(any) + "."
+                : "The counting method changes the outcome.");
+    }
+
+    private static String scores(PollView poll, JsonNode result) {
+        String text = roundCounts(poll, result.path("counts"));
+        int rounds = result.path("rounds").size();
+        return rounds > 1 ? text + " (after " + rounds + " rounds)" : text;
+    }
+
     // ---- output -----------------------------------------------------------------------------
 
     private void printResult(PollView poll, JsonNode result) {
@@ -265,6 +371,11 @@ public class PollClientCli {
                   vote POLL_ID VOTER_ID OPTION_ID [OPTION_ID...]
                                                   cast one ranked ballot, most preferred first
                   results POLL_ID [METHOD]        count the ballots with one method
+                  simulate POLL_ID COUNT [--seed N] [--weights W,W,...] [--max-rank K]
+                                                  cast COUNT random ballots from simulated
+                                                  voters; W = popularity per option
+                  compare POLL_ID                 count with all three methods and show
+                                                  whether the winner changes
                   delete POLL_ID                  delete a poll this instance created
                   help                            show this help
 
@@ -332,6 +443,48 @@ public class PollClientCli {
         } catch (NumberFormatException e) {
             throw new UsageException("option id must be a whole number: " + text, e);
         }
+    }
+
+    private static int positiveInt(String text, String what) throws UsageException {
+        try {
+            int value = Integer.parseInt(text);
+            if (value < 1) {
+                throw new UsageException(what + " must be at least 1: " + text);
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new UsageException(what + " must be a whole number: " + text, e);
+        }
+    }
+
+    private static long longValue(String text, String what) throws UsageException {
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            throw new UsageException(what + " must be a whole number: " + text, e);
+        }
+    }
+
+    private static List<Double> weights(String text, int optionCount) throws UsageException {
+        String[] parts = text.split(",", -1);
+        if (parts.length != optionCount) {
+            throw new UsageException("--weights needs one number per option (" + optionCount
+                    + "), got: " + text);
+        }
+        List<Double> weights = new ArrayList<>();
+        for (String part : parts) {
+            double weight;
+            try {
+                weight = Double.parseDouble(part.strip());
+            } catch (NumberFormatException e) {
+                throw new UsageException("--weights must be numbers: " + text, e);
+            }
+            if (!Double.isFinite(weight) || weight <= 0) {
+                throw new UsageException("--weights must be positive: " + text);
+            }
+            weights.add(weight);
+        }
+        return weights;
     }
 
     private static Set<String> with(String... commandOptions) {
