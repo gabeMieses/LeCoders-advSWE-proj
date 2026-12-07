@@ -58,6 +58,9 @@ Roles below are taken from the git history and the per-task AI usage docs in
 
 - Java 17 or newer (`java -version`)
 - Maven 3.9+ (`mvn -version`)
+- Optional: Docker (Docker Desktop on macOS/Windows), running, for the PostgreSQL integration
+  tests. Without it those 14 tests are skipped and the rest of the build still passes; CI
+  always has Docker and fails if they are skipped
 
 All libraries and tools (Spring Boot, JUnit 5, Mockito, Checkstyle, JaCoCo) are
 declared in `pom.xml` and downloaded automatically by Maven on the first build.
@@ -103,7 +106,20 @@ Hibernate creates the tables on first start and adds new columns later
 constraint on (`poll_id`, `voter_id`) enforces one ballot per voter per poll even when several
 service instances write at once. Tests give every Spring test context its own empty
 in-memory H2 database (`src/test/resources/application.properties`), so they need no
-database server.
+database server, except the PostgreSQL integration tests in `postgres/`, which start a real
+PostgreSQL 16 in Docker through Testcontainers (see [Unit and integration tests](#unit-and-integration-tests)).
+
+To try the service on PostgreSQL by hand, start one in Docker and point the service at it:
+
+```bash
+docker run -d --name poll-db -p 5432:5432 -e POSTGRES_DB=pollservice -e POSTGRES_USER=poll -e POSTGRES_PASSWORD=localpass postgres:16
+```
+
+```bash
+DB_URL=jdbc:postgresql://localhost:5432/pollservice DB_USER=poll DB_PASSWORD=localpass mvn spring-boot:run
+```
+
+`docker stop poll-db` stops it and keeps the data; `docker start poll-db` brings it back.
 
 ### Style checking (Checkstyle)
 
@@ -198,9 +214,11 @@ To re-run them locally: `mvn compile pmd:pmd spotbugs:spotbugs` (reports in `tar
 - **When it runs:** on every push to `main` and on every pull request into `main`. Branch
   protection requires the check to pass before a pull request can be merged.
 - **What it runs**, in order, on a fresh Ubuntu machine with Java 17:
-  1. `mvn -B verify`: compiles, runs every JUnit test (unit, class and integration), checks
-     branch coverage is at least 80% (JaCoCo), and runs Checkstyle, PMD and SpotBugs. Any
-     failure fails the build.
+  1. `mvn -B verify`: compiles, runs every JUnit test (unit, class and integration, including
+     the external integration tests against PostgreSQL in Docker), checks branch coverage is
+     at least 80% (JaCoCo), and runs Checkstyle, PMD and SpotBugs. Any failure fails the
+     build. A follow-up step fails the build if the PostgreSQL tests were skipped
+     (AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).
   2. Starts the built service and runs the Postman collection against it with Newman
      (`postman/LeCoders-poll-service.postman_collection.json` with
      `postman/local.postman_environment.json`).
@@ -275,8 +293,15 @@ connecting to the cloud deployment, running several instances, and the client's 
   runs repository tests against a real H2 database without wrapping each test in a
   transaction, so every call commits as in production; tests that need ids to start at 1 add
   `@DirtiesContext` to get an empty database per test
+- **External integration (PostgreSQL):** the two classes in `postgres/` run against a real
+  PostgreSQL 16 that [Testcontainers](https://java.testcontainers.org/) starts in Docker for
+  the test run (`@Testcontainers`, with `@ServiceConnection` pointing Spring at it). Each
+  class's header comment says what it integrates with. They are skipped when Docker is not
+  running (`disabledWithoutDocker`); CI has Docker and a workflow step fails the build if they
+  were skipped. Testcontainers is pinned to 1.21.4 in `pom.xml` because the 1.21.3 that
+  Spring Boot manages cannot talk to Docker Engine 29 or later
 - **Location:** `src/test/java/com/lecoders/poll/`, in packages that mirror the feature they
-  cover (`poll`, `ballot`, `client`, `delete`, `read`, `results`, `storage`, `support`)
+  cover (`poll`, `ballot`, `client`, `delete`, `read`, `results`, `storage`, `postgres`, `support`)
 - **Test configuration:** `src/test/resources/application.properties` sets the API keys tests
   use and gives every Spring test context its own empty in-memory database; `support/MockApiKeys.java` holds the header name and the fake keys shared across tests
 
@@ -289,7 +314,7 @@ mvn verify   # tests, then Checkstyle and the branch-coverage gate
 
 The test classes are listed below; for every input of every unit and endpoint,
 [docs/test-partitions.md](docs/test-partitions.md) lists its equivalence partitions and
-boundaries and the tests that cover each one. The suite has **522 tests**.
+boundaries and the tests that cover each one. The suite has **536 tests**.
 
 | Test class | Tests | What it covers |
 |---|---|---|
@@ -322,6 +347,8 @@ boundaries and the tests that cover each one. The suite has **522 tests**.
 | `client/ApiKeyValidatorTest` | 11 | Class tests of `ApiKeyValidator` with a real `ClientRepository`: registered keys (including ones registered after the validator was built), pre-configured keys alongside them, and missing, blank, never-issued and old demo keys rejected with 401 |
 | `client/ClientRegistrationControllerTest` | 22 | `POST /clients` over MockMvc: 201 with id, trimmed name and UUID key, two instances with the same name, a stray `X-API-Key` ignored, 100/101-character names, every invalid body (nothing stored), malformed or missing JSON (400), no content type (415), `GET`/`DELETE` (405) |
 | `client/RegisteredClientFlowTest` | 6 | Internal integration of registration with every poll endpoint in the full application **with no pre-configured keys**: create, vote, results and delete with registered keys; instances of the same program told apart (only the creator deletes); ballots record the submitting instance; never-issued keys rejected on every endpoint; the committed `application.properties` contains no API keys |
+| `postgres/PostgresStorageTest` | 12 | **External integration with PostgreSQL** (Testcontainers): the repositories and JPA mapping against a real PostgreSQL 16. Fifty options and a ranking read back in their original order; the longest allowed question and option and non-ASCII text stored unchanged; closing times kept to the microsecond (finer values are rounded by PostgreSQL); a second vote refused, including by the database's own unique constraint when the repository's check is bypassed; 20 simultaneous votes by one voter storing exactly one; voter ids case-sensitive; deleting a poll removing only its ballots, with ids never reused; registered client keys stored and looked up |
+| `postgres/PostgresRestartTest` | 2 | **External integration with PostgreSQL** (Testcontainers): the whole service started, used over real HTTP, stopped and started again against the same database. The client key, poll, options, closing time, ballots, results and one-vote rule all survive the restart; new poll ids continue the sequence; a delete stays deleted after another restart; a never-issued key is refused |
 
 `support/MutableClock` is the shared test double for time: a `Clock` that tests set and advance
 by hand, so closing-time boundaries are checked to the millisecond without sleeping.
@@ -386,7 +413,8 @@ run of the full build.
 
 The latest local `mvn clean verify` run (7 December 2026) reported:
 
-- **522 tests, 0 failures** and `BUILD SUCCESS`
+- **536 tests, 0 failures** and `BUILD SUCCESS`, including the 14 PostgreSQL integration tests
+  against a real PostgreSQL in Docker (none skipped)
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
 - **Branch coverage 217 of 218 = 99.54%**, against the 80% gate in `pom.xml`
@@ -444,10 +472,11 @@ cast-ballot and build-tooling branches.
 | **Cursor Agent**, model Claude Opus 5 — Aliasgar Sakarwala | The Checkstyle, JaCoCo and test-dependency wiring in `pom.xml`; the Checkstyle violations fixed in `PollApplication`; this README and `docs/API.md`; the Postman collection and environment under `postman/`; `server.error.include-message=always`; the Checkstyle, JaCoCo and Newman reports under `reports/` | *"I want to add some new additions to the current pom xml file, for it to look like … Is this good? if so make the changes"*, *"Fix all the checkstyle errrors being caused"*, *"Document ONLY what the code actually does. Exact paths, HTTP methods, header names, JSON field names (exact spelling/casing), status codes and error messages must come from the code."* and *"One folder per endpoint. Cover the success path and every misuse case in docs/API.md. Each request has pm.test scripts asserting status code and key response fields."* | Not recorded: Cursor did not expose a session token total (see `as8199-Ai-usage.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Poll closing times: `closing_time` in `Poll`, `PollRepository.save`, `PollController` (create and cast), `ResultsService` and the `Clock` bean in `PollApplication`; `MutableClock`, `PollClosingTimeTest`, `ClosingTimeControllerTest`, `ResultsClosingTimeTest`, `ClosingTimeHttpTest`; Postman folder 5; the closing-time parts of `docs/API.md` and this README | *"so the code doesn't have closing times? If so, maybe i should work to do that, before the client"* and *"in this new branch i just put you on, implement the closing times please. Be sure to document AI usage, and figure out the estimated tokens yourself"* | **12,318,065** measured, about **14,420,000** estimated in total for the task (see `gm3132-closing-times.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Tie handling: `tied_option_ids` and the tie rules in `CountingAlgorithms`, `CountResult` and `ResultsService`; `TieHandlingTest`, `TieResultsHttpTest` and the updated tie expectations in `CountingAlgorithmsTest` and `ResultsIntegrationTest`; the Postman tie checks; the Ties section of `docs/API.md` and change 14 in this README | *"Fix the tie logic"*, after a codebase review | **7,181,740** measured, about **8,300,000** estimated in total for the task (see `gm3132-ties.md`) |
+| **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | PostgreSQL integration tests (#49): `PostgresStorageTest` and `PostgresRestartTest`, the Testcontainers dependencies and version pin in `pom.xml`, the CI step that fails if they are skipped, and their README text | Asked how to use a real database, then to write the tests issue #49 asks for | **8,714,645** measured, about **9,700,000** estimated in total for the task (see `gm3132-postgres-tests.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, VS Code extension — Jason Dixon (iteration 2) | The whole client program in `client/` (all 10 classes, 7 test files, `pom.xml`, SpotBugs exclusions); the `client` CI job; `client/README.md`; `docs/E2E-CHECKLIST.md`; the Client program sections of this README | Summarized in `jkd2146-client-program.md` rather than quoted: catch up on the team's iteration 2 plan and open issues, propose a plan before writing code, then implement the chosen issues (#39, #41, #42) as separate commits | **15,454,776** total for the iteration 2 part of the session (136 input, 102,038 output, 413,064 cache write, 14,939,538 cache read; see `jkd2146-client-program.md`) |
 
 Per-task write-ups, including each author's own recorded session token totals, are in
-`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `gm3132-ties.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`, `jkd2146-client-program.md`,
+`docs/ai-usage/`: `gm3132-create-poll.md`, `gm3132-closing-times.md`, `gm3132-ties.md`, `gm3132-postgres-tests.md`, `jbdiei-cast-ballot.md`, `jkd2146-delete-poll.md`, `jkd2146-client-program.md`,
 `Haoran-ai-usage.md` and `as8199-Ai-usage.md`. The counts above are each author's **whole session**, not just the
 task named in the row, and they are not directly comparable: the Claude Code totals count
 cache reads (which dominate them) while the Codex total counts cached input separately.
