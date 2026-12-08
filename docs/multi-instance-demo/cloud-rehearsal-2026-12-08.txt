@@ -1,0 +1,120 @@
+Service: https://poll-service-478099073947.us-east1.run.app
+Started: 2026-12-08T03:02:54Z
+
+### 1. Each laptop registers and gets its own API key
+
+[laptop-a]$ poll-client register --name Election Simulator
+Registered instance 'default' as client 7 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to <temp>/laptop-a/default.properties
+[exit 0]
+
+[laptop-b]$ poll-client register --name Election Simulator
+Registered instance 'default' as client 8 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to <temp>/laptop-b/default.properties
+[exit 0]
+
+[laptop-c]$ poll-client register --name Election Simulator
+Registered instance 'default' as client 9 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to <temp>/laptop-c/default.properties
+[exit 0]
+
+Saved keys (first 8 characters):
+  laptop-a  211e2508...
+  laptop-b  a2c0a89f...
+  laptop-c  72e4bd44...
+
+### 2. Laptop A creates a poll and shares its id
+Created poll 22: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never
+
+### 3. Laptops B and C read the poll by its id
+
+[laptop-b]$ poll-client show 22
+Poll 22: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never, status: open
+Another instance created this poll; only it may delete it.
+[exit 0]
+
+[laptop-c]$ poll-client show 22
+Poll 22: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never, status: open
+Another instance created this poll; only it may delete it.
+[exit 0]
+
+### 4. All three laptops cast ballots at the same time (3 x 200 voters, in parallel)
+
+[laptop-a] Cast 200 ballot(s): 200 accepted, 0 rejected.
+
+[laptop-b] Cast 200 ballot(s): 200 accepted, 0 rejected.
+
+[laptop-c] Cast 200 ballot(s): 200 accepted, 0 rejected.
+
+### 5. The same voter cannot vote again through a different laptop
+
+[laptop-c]$ poll-client vote 22 a-1 0
+Error 400: voter a-1 has already voted on this poll
+[exit 1]
+
+### 6. All three laptops see the same results
+
+[laptop-a]$ poll-client compare 22
+Poll 22: Where should the team offsite be?
+600 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Beach (0)                      Beach (0) 180, Mountains (1) 164, City (2) 159, Lake (3) 97
+  ranked_choice   Beach (0)                      Beach (0) 304, Mountains (1) 296 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 1033, Mountains (1) 996, City (2) 915, Lake (3) 656
+All three methods agree: Beach (0).
+[exit 0]
+
+[laptop-b]$ poll-client compare 22
+Poll 22: Where should the team offsite be?
+600 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Beach (0)                      Beach (0) 180, Mountains (1) 164, City (2) 159, Lake (3) 97
+  ranked_choice   Beach (0)                      Beach (0) 304, Mountains (1) 296 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 1033, Mountains (1) 996, City (2) 915, Lake (3) 656
+All three methods agree: Beach (0).
+[exit 0]
+
+[laptop-c]$ poll-client compare 22
+Poll 22: Where should the team offsite be?
+600 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Beach (0)                      Beach (0) 180, Mountains (1) 164, City (2) 159, Lake (3) 97
+  ranked_choice   Beach (0)                      Beach (0) 304, Mountains (1) 296 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 1033, Mountains (1) 996, City (2) 915, Lake (3) 656
+All three methods agree: Beach (0).
+[exit 0]
+
+### 7. Only the laptop that created the poll can delete it
+
+[laptop-b]$ poll-client delete 22
+Error 401: only the client program that created the poll may delete it
+[exit 1]
+
+[laptop-c]$ poll-client delete 22
+Error 401: only the client program that created the poll may delete it
+[exit 1]
+
+[laptop-a]$ poll-client delete 22
+Deleted poll 22 and its 600 ballot(s).
+[exit 0]
+
+[laptop-c]$ poll-client show 22
+Error 404: unknown poll_id 22
+[exit 1]
+
+Finished: 2026-12-08T03:03:32Z

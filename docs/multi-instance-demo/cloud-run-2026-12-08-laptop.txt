@@ -1,0 +1,35 @@
+bash-3.2$
+bash-3.2$ export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app
+bash-3.2$ alias poll-client="java -jar $PWD/target/poll-client.jar"
+bash-3.2$ poll-client register
+Registered instance 'default' as client 12 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to /Users/jasonkd/.poll-client/default.properties
+bash-3.2$ poll-client create "Where should the team offsite be?" Beach Mountains City Lake
+Created poll 26: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never
+bash-3.2$ poll-client simulate P 200 --seed 11 --voter-prefix laptop-
+Error: poll id must be a whole number: P
+Run 'poll-client help' to see every command.
+bash-3.2$ poll-client simulate 26 200 --seed 11 --voter-prefix laptop-
+Simulating 200 voter(s) on poll 26 (seed 11, voter ids laptop-1..laptop-200)
+  Beach (0)                    popularity 3.92
+  Mountains (1)                popularity 2.71
+  City (2)                     popularity 3.52
+  Lake (3)                     popularity 1.11
+Cast 200 ballot(s): 200 accepted, 0 rejected.
+bash-3.2$ poll-client compare 26
+Poll 26: Where should the team offsite be?
+400 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       City (2)                       Beach (0) 109, Mountains (1) 106, City (2) 115, Lake (3) 70
+  ranked_choice   City (2)                       Mountains (1) 196, City (2) 204 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 672, Mountains (1) 650, City (2) 640, Lake (3) 438
+The counting method changes the outcome.
+bash-3.2$ poll-client delete 26
+Deleted poll 26 and its 400 ballot(s).
+bash-3.2$ exit
+exit

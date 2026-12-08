@@ -1,0 +1,299 @@
+Service: https://poll-service-478099073947.us-east1.run.app
+Started: 2026-12-08T03:06:47Z
+Commit:  223d5b2
+
+--- step 1
+$ poll-client --instance alice register
+Registered instance 'alice' as client 10 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to <temp>/alice.properties
+[exit 0]
+
+--- step 2
+$ poll-client --instance bob register
+Registered instance 'bob' as client 11 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to <temp>/bob.properties
+[exit 0]
+
+--- step 3
+alice api_key starts 93ed63e3...
+bob api_key starts 640be026...
+
+--- step 4
+$ poll-client --instance alice create Team lunch? Tacos Sushi Pizza
+Created poll 23: Team lunch?
+  0  Tacos
+  1  Sushi
+  2  Pizza
+Counting method: ranked_choice, closes: never
+[exit 0]
+
+--- step 5
+$ poll-client --instance alice show 23
+Poll 23: Team lunch?
+  0  Tacos
+  1  Sushi
+  2  Pizza
+Counting method: ranked_choice, closes: never, status: open
+This instance created the poll and may delete it.
+[exit 0]
+
+--- step 6
+$ poll-client --instance bob show 23
+Poll 23: Team lunch?
+  0  Tacos
+  1  Sushi
+  2  Pizza
+Counting method: ranked_choice, closes: never, status: open
+Another instance created this poll; only it may delete it.
+[exit 0]
+
+--- step 7
+$ poll-client --instance alice vote 23 v1 0 1 2
+Ballot 627 recorded for voter v1 on poll 23: [0, 1, 2]
+[exit 0]
+
+--- step 7
+$ poll-client --instance alice vote 23 v2 0 1 2
+Ballot 628 recorded for voter v2 on poll 23: [0, 1, 2]
+[exit 0]
+
+--- step 7
+$ poll-client --instance alice vote 23 v3 0 1 2
+Ballot 629 recorded for voter v3 on poll 23: [0, 1, 2]
+[exit 0]
+
+--- step 7
+$ poll-client --instance alice vote 23 v4 0 1 2
+Ballot 630 recorded for voter v4 on poll 23: [0, 1, 2]
+[exit 0]
+
+--- step 8
+$ poll-client --instance bob vote 23 v5 1 2 0
+Ballot 631 recorded for voter v5 on poll 23: [1, 2, 0]
+[exit 0]
+
+--- step 8
+$ poll-client --instance bob vote 23 v6 1 2 0
+Ballot 632 recorded for voter v6 on poll 23: [1, 2, 0]
+[exit 0]
+
+--- step 8
+$ poll-client --instance bob vote 23 v7 1 2 0
+Ballot 633 recorded for voter v7 on poll 23: [1, 2, 0]
+[exit 0]
+
+--- step 9
+$ poll-client --instance bob vote 23 v8 2 1 0
+Ballot 634 recorded for voter v8 on poll 23: [2, 1, 0]
+[exit 0]
+
+--- step 9
+$ poll-client --instance bob vote 23 v9 2 1 0
+Ballot 635 recorded for voter v9 on poll 23: [2, 1, 0]
+[exit 0]
+
+--- step 10
+$ poll-client --instance bob vote 23 v1 2
+Error 400: voter v1 has already voted on this poll
+[exit 1]
+
+--- step 11
+$ poll-client --instance bob vote 23 v10 7
+Error 400: unknown option id 7
+[exit 1]
+
+--- step 12
+$ poll-client --instance bob vote 23 v10 1 1
+Error 400: option id 1 is ranked more than once
+[exit 1]
+
+--- step 13
+$ poll-client --instance bob vote 23 v10 abc
+Error: option id must be a whole number: abc
+Run 'poll-client help' to see every command.
+[exit 2]
+
+--- step 14
+$ poll-client --instance alice results 23
+Poll 23: Team lunch?
+Counted by ranked_choice: 9 ballot(s), voting still open
+Winner: Sushi (1)
+  Tacos (0)                    4 votes
+  Sushi (1)                    5 votes
+  Pizza (2)                    eliminated
+  Round 1: Tacos (0) 4, Sushi (1) 3, Pizza (2) 2; eliminated Pizza (2)
+  Round 2: Tacos (0) 4, Sushi (1) 5; no elimination
+[exit 0]
+
+--- step 15
+$ poll-client --instance bob results 23 plurality
+Poll 23: Team lunch?
+Counted by plurality: 9 ballot(s), voting still open
+Winner: Tacos (0)
+  Tacos (0)                    4 votes
+  Sushi (1)                    3 votes
+  Pizza (2)                    2 votes
+[exit 0]
+
+--- step 16
+$ poll-client --instance bob results 23 borda
+Poll 23: Team lunch?
+Counted by borda: 9 ballot(s), voting still open
+Winner: Sushi (1)
+  Tacos (0)                    8 points
+  Sushi (1)                    12 points
+  Pizza (2)                    7 points
+[exit 0]
+
+--- step 17
+$ poll-client --instance bob compare 23
+Poll 23: Team lunch?
+9 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Tacos (0)                      Tacos (0) 4, Sushi (1) 3, Pizza (2) 2
+  ranked_choice   Sushi (1)                      Tacos (0) 4, Sushi (1) 5 (after 2 rounds)
+  borda           Sushi (1)                      Tacos (0) 8, Sushi (1) 12, Pizza (2) 7
+The counting method changes the outcome.
+[exit 0]
+
+--- step 18
+$ poll-client --instance alice create --method plurality --closes 2026-12-08T03:07:25Z Closes soon? Yes No
+Created poll 24: Closes soon?
+  0  Yes
+  1  No
+Counting method: plurality, closes: 2026-12-08T03:07:25Z
+[exit 0]
+
+--- step 19
+$ poll-client --instance bob vote 24 early 0
+Ballot 636 recorded for voter early on poll 24: [0]
+[exit 0]
+
+--- step 20
+$ poll-client --instance alice create --closes 2020-01-01T00:00:00Z Past? Yes No
+Error 400: closing_time must be in the future
+[exit 1]
+
+(waited until after 2026-12-08T03:07:25Z)
+
+--- step 21
+$ poll-client --instance bob vote 24 late 1
+Error 400: poll 24 closed at 2026-12-08T03:07:25Z; ballots are no longer accepted
+[exit 1]
+
+--- step 22
+$ poll-client --instance bob show 24
+Poll 24: Closes soon?
+  0  Yes
+  1  No
+Counting method: plurality, closes: 2026-12-08T03:07:25Z, status: closed
+Another instance created this poll; only it may delete it.
+[exit 0]
+
+--- step 23
+$ poll-client --instance bob simulate 24 5
+Error: poll 24 is closed; no ballots can be cast
+[exit 1]
+
+--- step 24
+$ poll-client --instance bob results 24
+Poll 24: Closes soon?
+Counted by plurality: 1 ballot(s), poll closed (final)
+Winner: Yes (0)
+  Yes (0)                      1 vote
+  No (1)                       0 votes
+[exit 0]
+
+--- step 25
+$ poll-client --instance alice create Best pizza topping? Pepperoni Mushroom Pineapple Olives
+Created poll 25: Best pizza topping?
+  0  Pepperoni
+  1  Mushroom
+  2  Pineapple
+  3  Olives
+Counting method: ranked_choice, closes: never
+[exit 0]
+
+--- step 26
+$ poll-client --instance alice simulate 25 25 --seed 7 --voter-prefix a-
+Simulating 25 voter(s) on poll 25 (seed 7, voter ids a-1..a-25)
+  Pepperoni (0)                popularity 3.92
+  Mushroom (1)                 popularity 4.00
+  Pineapple (2)                popularity 2.39
+  Olives (3)                   popularity 4.59
+Cast 25 ballot(s): 25 accepted, 0 rejected.
+[exit 0]
+
+--- step 27
+$ poll-client --instance bob simulate 25 25 --seed 7 --voter-prefix b-
+Simulating 25 voter(s) on poll 25 (seed 7, voter ids b-1..b-25)
+  Pepperoni (0)                popularity 3.92
+  Mushroom (1)                 popularity 4.00
+  Pineapple (2)                popularity 2.39
+  Olives (3)                   popularity 4.59
+Cast 25 ballot(s): 25 accepted, 0 rejected.
+[exit 0]
+
+--- step 28
+$ poll-client --instance bob simulate 25 3 --seed 7 --voter-prefix b-
+Simulating 3 voter(s) on poll 25 (seed 7, voter ids b-1..b-3)
+  Pepperoni (0)                popularity 3.92
+  Mushroom (1)                 popularity 4.00
+  Pineapple (2)                popularity 2.39
+  Olives (3)                   popularity 4.59
+Cast 3 ballot(s): 0 accepted, 3 rejected.
+  rejected b-1: 400: voter b-1 has already voted on this poll
+  rejected b-2: 400: voter b-2 has already voted on this poll
+  rejected b-3: 400: voter b-3 has already voted on this poll
+[exit 1]
+
+--- step 29
+$ poll-client --instance bob compare 25
+Poll 25: Best pizza topping?
+50 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Mushroom (1)                   Pepperoni (0) 8, Mushroom (1) 20, Pineapple (2) 8, Olives (3) 14
+  ranked_choice   Mushroom (1)                   Mushroom (1) 26, Olives (3) 24 (after 3 rounds)
+  borda           Olives (3)                     Pepperoni (0) 74, Mushroom (1) 86, Pineapple (2) 52, Olives (3) 88
+The counting method changes the outcome.
+[exit 0]
+
+--- step 30
+$ poll-client --instance bob delete 23
+Error 401: only the client program that created the poll may delete it
+[exit 1]
+
+--- step 31
+$ poll-client --instance alice delete 23
+Deleted poll 23 and its 9 ballot(s).
+[exit 0]
+
+--- step 32
+$ poll-client --instance bob show 23
+Error 404: unknown poll_id 23
+[exit 1]
+
+--- step 33
+$ poll-client --instance alice delete 23
+Error 404: unknown poll_id 23
+[exit 1]
+
+--- step 34
+$ poll-client --instance carol show 25
+Error: instance 'carol' has not registered yet. Run: poll-client --instance carol register
+[exit 1]
+
+--- step 35
+$ poll-client --instance alice --url http://localhost:9 show 25
+Warning: instance 'alice' registered with https://poll-service-478099073947.us-east1.run.app but is calling http://localhost:9; if requests fail with 401, register again.
+Error: could not reach the poll service at http://localhost:9 (java.net.ConnectException)
+[exit 1]
+
+--- step 36
+$ poll-client --instance alice frobnicate
+Error: unknown command 'frobnicate'
+Run 'poll-client help' to see every command.
+[exit 2]
+
+Ids: P1 = 23, P2 = 24, P3 = 25
+Finished: 2026-12-08T03:07:42Z

@@ -101,7 +101,7 @@ numbers on any service implementing the API.
 | Date | Tester | Service | Client commit | Ids used | Result |
 |---|---|---|---|---|---|
 | 2026-12-07 | Jason Dixon | Local (`mvn spring-boot:run`, H2, JDK 20) | `87e8ec6` | P1 = 5, P2 = 6, P3 = 7 | **36 of 36 passed** |
-| | | Cloud | | | Not run yet: waiting for the deployment (issue #38) |
+| 2026-12-08 | Jason Dixon | Cloud: <https://poll-service-478099073947.us-east1.run.app> (Cloud Run + Cloud SQL PostgreSQL) | `223d5b2` | P1 = 23, P2 = 24, P3 = 25 | **36 of 36 passed**. Full transcript: [e2e-runs/cloud-run-2026-12-08.txt](e2e-runs/cloud-run-2026-12-08.txt) |
 
 Notes on the local run:
 
@@ -111,7 +111,18 @@ Notes on the local run:
   23 and 35 were run again with the outputs shown above.
 - Every count in steps 14 to 17 matched the hand calculation.
 
-To record a run, copy the checklist, tick each box, and add a row to the table above.
+Notes on the cloud run:
+
+- Run with [e2e-runs/run-checklist.sh](e2e-runs/run-checklist.sh), which runs all 36 steps
+  through the client and prints a transcript. Every output, including the hand-calculated
+  winners (steps 14 to 17) and the seeded simulation (steps 26 to 29), matched the Expected
+  column and the local run.
+- Polls P2 and P3 are left on the service; the checklist deletes only P1.
+
+To record a run, either tick each box by hand or run
+`POLL_SERVICE_URL=<url> docs/e2e-runs/run-checklist.sh > docs/e2e-runs/<name>.txt` from the
+repository root and compare the transcript with the Expected column. Then add a row to the
+table above.
 
 ---
 
