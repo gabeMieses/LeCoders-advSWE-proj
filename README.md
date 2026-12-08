@@ -24,10 +24,10 @@ Roles below are taken from the git history and the per-task AI usage docs in
 | Member | GitHub | Built |
 |---|---|---|
 | Gabriel Mieses (gm3132) | [@gabeMieses](https://github.com/gabeMieses) | Project skeleton; `POST /polls` (create poll) and its validation, `Poll`, `PollRepository.save`, create-poll and repository tests (issue #3, PRs #16 and #17); **iteration 2:** poll closing times (`closing_time` on create, ballots refused after it, `closing_time`/`closed` in results, the injectable `Clock` and `MutableClock` test double, closing-time tests, Postman folder 5 and docs; PR #59) |
-| Jean-Brandon "JB" Diei (jed2221) | [@jbdiei](https://github.com/jbdiei) | `POST /polls/{pollId}/ballots` (cast ballot), `Ballot`, `BallotRepository.saveIfFirstVote`, the shared `MockApiKeys` test helper and cast-ballot tests; **iteration 2:** strict cast-ballot body validation in `CastBallotRequest` with cleaned-up error messages and its partition tests (PR #29), the SpotBugs fix for `CastBallotRequest` (PR #58), cast-ballot partition tests and `docs/test-partitions.md` (issue #44, PR #63), strict create-poll validation in `CreatePollRequest` with create/read poll partition tests (issue #43, PR #64), and the expanded Postman tests: every partition over HTTP, multiple clients, persistence across a restart in CI, and `docs/api-test-partitions.md` (issue #47, PR #70) |
+| Jean-Brandon "JB" Diei (jed2221) | [@jbdiei](https://github.com/jbdiei) | `POST /polls/{pollId}/ballots` (cast ballot), `Ballot`, `BallotRepository.saveIfFirstVote`, the shared `MockApiKeys` test helper and cast-ballot tests; **iteration 2:** strict cast-ballot body validation in `CastBallotRequest` with cleaned-up error messages and its partition tests (PR #29), the SpotBugs fix for `CastBallotRequest` (PR #58), cast-ballot partition tests and `docs/test-partitions.md` (issue #44, PR #63), strict create-poll validation in `CreatePollRequest` with create/read poll partition tests (issue #43, PR #64), and the expanded Postman tests: every partition over HTTP, multiple clients, persistence across a restart in CI, and `docs/api-test-partitions.md` (issue #47, PR #70), the iteration 2 third-party disclosure and project board section (issue #52, PR #73), and the cloud deployment to Cloud Run with Cloud SQL: `Dockerfile`, `deploy/` scripts and the Cloud deployment section (issue #38, PR #75) |
 | Haoran Guo (hg2816) | [@lek1ma](https://github.com/lek1ma) | `GET /polls/{pollId}/results`, the three counting algorithms, `CountingMethod`, `CountResult`, `RankedBallotStore`, the shared `ApiKeyValidator`, and the results/storage/HTTP tests (issue #6, PRs #19 and #21); **iteration 2:** results partition and boundary tests (`CountingMethodTest`, `ResultsControllerPartitionsTest`, extended `CountingAlgorithmsTest`/`ResultsServiceTest`), results internal integration tests (`ResultsIntegrationTest`) and shared `ResultsTestFixtures` (PR #57) |
 | Jason Dixon (jkd2146) | [@jkd2146](https://github.com/jkd2146) | `DELETE /polls/{pollId}`, `PollRepository.deleteById`, `BallotRepository.deleteByPollId`, the unknown-API-key check on cast ballot, and the delete tests (issue #5, PR #18) |
-| Aliasgar Sakarwala (as8199) | [@AliasgarSakarwala](https://github.com/AliasgarSakarwala) | Build tooling: Checkstyle and JaCoCo wiring in `pom.xml`, `config/checkstyle/checkstyle.xml`, the Spring Boot test dependency; the Postman API test collection, this README and `docs/API.md`; **iteration 2:** PMD and SpotBugs with before/after reports and fixes (PR #55), GitHub Actions CI (PR #56), the iteration 2 issue list, and the static analysis, CI and other README documentation |
+| Aliasgar Sakarwala (as8199) | [@AliasgarSakarwala](https://github.com/AliasgarSakarwala) | Build tooling: Checkstyle and JaCoCo wiring in `pom.xml`, `config/checkstyle/checkstyle.xml`, the Spring Boot test dependency; the Postman API test collection, this README and `docs/API.md`; **iteration 2:** PMD and SpotBugs with before/after reports and fixes (PR #55), GitHub Actions CI (PR #56), the iteration 2 issue list, client registration with per-client API keys (`POST /clients`, PR #60), reading a poll (`GET /polls/{pollId}`, PR #61), persistent storage with Spring Data JPA (H2 locally, PostgreSQL in the cloud, PR #66), the delete-poll and client-registration test partitions (PR #65), and the static analysis, CI and other README documentation |
 
 ---
 
@@ -238,6 +238,69 @@ AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 
 ---
 
+## Cloud deployment
+
+The service runs on **Google Cloud Run**, with its data in a **Cloud SQL for PostgreSQL**
+database, so it survives restarts and redeploys.
+
+- **Service URL:** <https://poll-service-478099073947.us-east1.run.app>
+- **Google Cloud project:** `lecoders-poll-service`, region `us-east1`. Every team member and
+  the mentor have the Owner role, so any of them can redeploy or drive the demo.
+- **Database:** Cloud SQL instance `poll-db` (PostgreSQL 16, smallest tier `db-f1-micro`),
+  database and user `pollservice`.
+
+Anyone can call it, from Postman or the client, with no Google account. The service's own
+API keys still protect every poll endpoint: register with `POST /clients` first. For
+example, point the client at it with `export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app`.
+
+**Tested remotely:** the full Postman collection (184 requests, 323 assertions) passes against
+the cloud URL with `postman/cloud.postman_environment.json`, and so do both persistence
+collections, with Cloud Run switched to a new revision (a fresh container) between part 1
+and part 2:
+
+```bash
+npx newman@6 run postman/LeCoders-poll-service.postman_collection.json \
+  -e postman/cloud.postman_environment.json
+```
+
+### How it is deployed
+
+| File | What it does |
+|---|---|
+| `Dockerfile` | Builds the jar with Maven, then runs it on a Java 17 runtime image, listening on the port Cloud Run gives in `PORT` |
+| `deploy/setup-cloud.sh` | One-time setup: turns on the APIs, creates the Cloud SQL instance, database and user, stores a random password in Secret Manager, and lets Cloud Run's service account use both. Safe to re-run |
+| `deploy/deploy.sh` | Builds the image from the current checkout with Cloud Build and deploys it to Cloud Run, connected to Cloud SQL |
+| `.gcloudignore`, `.dockerignore` | Keep the upload and the image to `pom.xml`, `config/` and `src/` |
+
+To deploy or redeploy (with the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
+installed):
+
+```bash
+gcloud auth login
+gcloud config set project lecoders-poll-service
+deploy/setup-cloud.sh   # first time only; skips anything that already exists
+deploy/deploy.sh        # builds and deploys the current checkout, prints the URL
+```
+
+**Settings passed to Cloud Run** (names only; see [Database](#database)):
+
+| Variable | Value |
+|---|---|
+| `DB_URL` | `jdbc:postgresql:///pollservice?cloudSqlInstance=lecoders-poll-service:us-east1:poll-db&socketFactory=com.google.cloud.sql.postgres.SocketFactory` |
+| `DB_USER` | `pollservice` |
+| `DB_PASSWORD` | from Secret Manager secret `poll-db-password`; never in the repository or on the command line |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `5` |
+
+The app reaches Cloud SQL through Google's Cloud SQL socket factory
+(`postgres-socket-factory`), so the database needs no public allow-list. Cloud Run is capped
+at 3 instances with 5 database connections each, which keeps it within the smallest
+database tier's connection limit. It scales to zero when idle, so the first request after
+a quiet period can take about 15 seconds while a container starts.
+
+AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei (issue #38).
+
+---
+
 ## API documentation
 
 The service exposes six endpoints. Each client program instance first registers with `POST /clients` to get its own API key, then sends it in the `X-API-Key` header on every poll endpoint:
@@ -307,7 +370,7 @@ How this is tested:
 | Two instances with the same name get different ids and keys; 500 concurrent registrations all get unique keys | `ClientRepositoryTest` |
 | Instances of the same program are told apart, only the creator deletes, ballots record the submitting instance, never-issued keys are rejected | `RegisteredClientFlowTest` |
 | 20 simultaneous votes by the same voter store exactly one ballot, in memory and on PostgreSQL | `BallotRepositoryTest`, `PostgresStorageTest` |
-| Three client instances, each with its own key folder, cast 600 ballots in parallel through the client program and see identical results; only the creator deletes | [docs/multi-instance-demo/](docs/multi-instance-demo/README.md): a repeatable script, its recorded output, and the steps and log for the three-laptop run against the cloud |
+| Three client instances, each with its own key folder, cast 600 ballots in parallel through the client program and see identical results; only the creator deletes | [docs/multi-instance-demo/](docs/multi-instance-demo/README.md): a repeatable script, its recorded output, and the steps and log for the two-machine run against the cloud |
 
 ---
 
@@ -511,6 +574,10 @@ and turns one rule off; no PMD rules are copied into it.
   Mockito, AssertJ, JSONPath and MockMvc), the PostgreSQL and H2 JDBC drivers, and
   Testcontainers 1.21.4 (`spring-boot-testcontainers`, `junit-jupiter`, `postgresql`) for the
   PostgreSQL integration tests.
+- **Cloud deployment:** Google's Cloud SQL socket factory 1.28.4
+  (`com.google.cloud.sql:postgres-socket-factory`), used only when `DB_URL` names a Cloud SQL
+  instance, and the `maven:3.9-eclipse-temurin-17` and `eclipse-temurin:17-jre` Docker base
+  images that the `Dockerfile` builds on.
 - **Client:** Jackson Databind 2.19.2, JUnit 5.12.2, AssertJ 3.27.3, Mockito 5.17.0, and the
   Maven Shade plugin to build the runnable jar.
 - **Both:** Checkstyle 10.21.1, JaCoCo 0.8.13, PMD and SpotBugs, pulled in by their Maven
@@ -558,10 +625,12 @@ reviewed by another team member before merging.
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses | Project skeleton (`PollApplication`, `pom.xml` coordinates and web starter); `POST /polls` with `CreatePollRequest`, `COUNTING_METHODS` and the original API-key check; `Poll`; `PollRepository.save`; `application.properties` for both main and test; `CreatePollControllerTest`; the three `save` tests in `PollRepositoryTest` | *"Inside of PollController.java, make an HTTP endpoint that creates polls. I want the inputs to require a question, options for the question, an api key, and a counting method specified… Record the Poll object inside of Poll.java so future endpoints can reuse the definition. Also store newly created polls, placing the logic inside of PollRepository.java."* and *"Given my PR's follow-ups (Validate the API key actually exists/ should be accepted, Validate the counting method is supported, Blank/Duplicate options not rejected, Return back the correct success message (with option ids)), I want you to implement for these, reuse as much code as possible, be concise. Don't touch any other work"* | **14,865,859** total for the whole Claude Code session (252 input, 97,047 output, 299,053 cache write, 14,469,507 cache read). The two create-poll prompts account for 7,874,532 of it |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, VS Code extension — Jason Dixon | `deletePoll` and the extracted API-key helper in `PollController`; `PollRepository.deleteById`; `BallotRepository.deleteByPollId` and `voteKey`; `DeletePollControllerTest`; `DeletePollFlowTest`; the `deleteById` and `deleteByPollId` repository tests; the unknown-key check on cast ballot | *"Here is the current project, I don't want you to write code yet, but look at our current status and if you can, check for the task assigned to me on git and let's plan what to do"* (with our proposal attached), *"there was a new commit, look at it first"*, *"Yeah let's begin the implementation for what was assigned to me please, also remember that I do not want you to allocate yourself as a contributor on here. Let's try and have this into separate commits"*, *"Alright let's go ahead and continue on"* and *"what should be my PR description"* | **3,487,930** total (62 input, 29,989 output, 224,150 cache write, 3,233,729 cache read) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5 — JB Diei | `castBallot`, `CastBallotRequest` and `validateRanking` in `PollController`; the original `Ballot` record; `BallotRepository` and `saveIfFirstVote`; `PollRepository.findById`; `MockApiKeys`; `CastBallotControllerTest` and the `saveIfFirstVote` tests | *"just fill in the casting ballots fuction stuff, the other ones are meant fo rother team members"* and *"yes create tests, and create a specifc test folder with just ballot stuff. and make a separte file or folder or whatever would be optimal with mock api keys"* | **3,880,206** total (100 input, 41,273 output, 160,679 cache write, 3,678,154 cache read) |
-| **Claude Code** (Anthropic), model Claude Opus 5.5, VS Code extension — JB Diei (iteration 2) | `CastBallotRequest` and `CreatePollRequest` (strict body parsing), their use in `PollController` and `handleUnreadableBody`; `CastBallotRequestTest`, `CreatePollRequestTest` and the added tests in `CastBallotControllerTest` and `CreatePollControllerTest`; the cast-ballot and create/read poll sections of `docs/test-partitions.md`; the added Postman requests, folder 7, the two persistence collections and their CI step; `docs/api-test-partitions.md` | *"during our demo, there were some edge cases regarding my endpoint such as different naiming schemes that I didn't check for, and other error handling"*, *"go ahead and start on steps 1-3"* and *"lets work on 47"* | **26,825,266** total for the iteration 2 work in the session (346 input, 159,073 output, 713,493 cache write, 25,952,354 cache read; see `jbdiei-iteration2.md`) |
+| **Claude Code** (Anthropic), model Claude Opus 5.5, VS Code extension — JB Diei (iteration 2) | `CastBallotRequest` and `CreatePollRequest` (strict body parsing), their use in `PollController` and `handleUnreadableBody`; `CastBallotRequestTest`, `CreatePollRequestTest` and the added tests in `CastBallotControllerTest` and `CreatePollControllerTest`; the cast-ballot and create/read poll sections of `docs/test-partitions.md`; the added Postman requests, folder 7, the two persistence collections and their CI step; `docs/api-test-partitions.md`; the iteration 2 Third-party code and Project management updates; the cloud deployment (`Dockerfile`, `.dockerignore`, `.gcloudignore`, `deploy/setup-cloud.sh`, `deploy/deploy.sh`, the socket factory in `pom.xml`, `postman/cloud.postman_environment.json`, the Cloud deployment section) | *"during our demo, there were some edge cases regarding my endpoint such as different naiming schemes that I didn't check for, and other error handling"*, *"go ahead and start on steps 1-3"*, *"lets work on 47"* and *"are you able to do the services then the rest"* (cloud deployment) | **48,038,264** total for the iteration 2 work in the session (586 input, 213,837 output, 797,934 cache write, 47,025,907 cache read; see `jbdiei-iteration2.md`) |
 | **OpenAI Codex** desktop, model recorded as `gpt-6-astra` — Haoran Guo | The whole `results` package (`CountingAlgorithms`, `CountingMethod`, `CountResult`, `ResultsService`, `ResultsController`, `RankedBallotStore`, `RepositoryRankedBallotStore`); the shared `ApiKeyValidator`; defensive copies in `Poll` and `Ballot`; snapshot reads and `synchronized` changes in `BallotRepository`; shared-key wiring and option-id adaptation in `PollController`; `CountingAlgorithmsTest`, `ResultsServiceTest`, `ResultsHttpTest`, `StorageAndAuthTest` | Summarized in `Haoran-ai-usage.md` rather than quoted: inspect the assignment, issue and teammates' code; build on existing team decisions and propose rules where requirements were incomplete; adapt to the shared repository and resolve conflicts with the delete endpoint | **30,054,290** total (457,750 input not cached, 29,514,752 cached input, 81,788 output) |
 | OpenAI Codex in ChatGPT Work Mode — Haoran Guo (iteration 2) | Results/counting partition and boundary tests and results-side internal integration (PR #57); the Results and counting section of docs/test-partitions.md (PR #74); this disclosure and README entry. Details: [Haoran-iteration-2-results.md](docs/ai-usage/Haoran-iteration-2-results.md) | "Can you help me implement this locally first?", "Tell me which files and lines you changed so I can inspect them", "Please check the document against the code and results one last time" (English translations; context and original Chinese in the linked disclosure) | Not available: no verified December session token breakdown was accessible. Iteration-1 totals are not reused; see the disclosure for the limitation. |
+| **Claude** (Anthropic), model Claude Opus 5.5, claude.ai — Aliasgar Sakarwala | Requirements breakdown and the iteration 1 issue script; the Checkstyle and JaCoCo configuration and `config/checkstyle/checkstyle.xml` (applied in the repo by the Cursor Agent); the README Development section; the prompts given to the Cursor Agent | *"Here is what we need to do for the first iteration of this project, read it and understand"*, *"What is this pom.xml file and why is it important to what we are doing right now? Please teach me as you go on aswell"* and *"For the documenation and README, give me a prompt I can give to my AI that is working with the project …"* | **~13,500,000** total (~13.1M cache read over 71 replies, ~0.27M new input, ~70K output; see `as8199-Ai-usage.md`) |
 | **Cursor Agent**, model Claude Opus 5 — Aliasgar Sakarwala | The Checkstyle, JaCoCo and test-dependency wiring in `pom.xml`; the Checkstyle violations fixed in `PollApplication`; this README and `docs/API.md`; the Postman collection and environment under `postman/`; `server.error.include-message=always`; the Checkstyle, JaCoCo and Newman reports under `reports/` | *"I want to add some new additions to the current pom xml file, for it to look like … Is this good? if so make the changes"*, *"Fix all the checkstyle errrors being caused"*, *"Document ONLY what the code actually does. Exact paths, HTTP methods, header names, JSON field names (exact spelling/casing), status codes and error messages must come from the code."* and *"One folder per endpoint. Cover the success path and every misuse case in docs/API.md. Each request has pm.test scripts asserting status code and key response fields."* | Not recorded: Cursor did not expose a session token total (see `as8199-Ai-usage.md`) |
+| **Claude** (Anthropic), model Claude Opus 5.5, claude.ai agent session — Aliasgar Sakarwala (iteration 2) | PMD and SpotBugs (`config/pmd/`, `config/spotbugs/`, `pom.xml`) and the fixes in `ResultsService` and `CountingAlgorithms`; the `build-and-test` CI job; client registration (`Client`, `ClientController`, `ClientRepository`, `RegisterClientRequest`, `ApiKeyValidator` changes); `PollView` and `readPoll`; persistent storage (`storage/` package, `PollRepository`, `BallotRepository`, datasource settings, `DataSurvivesRestartTest`, `RepositoryTest`); the tests in `client/`, `read/` and `DeletePollPartitionsTest`; Postman folders 0 and 6; the matching README, `docs/API.md` and `docs/test-partitions.md` sections | *"Why are you asking so many commands, can you not just modify the code yourself"* and *"OKay start with it, but do not add commits, once it is commiting time, tell me what you have added so that I can keep in track, what neesd to be committed and the commit messages …"* | Not recorded in full: the usage log was lost when the cloud workspace reset; only the final part was metered (788,684). The total is well above the iteration 1 session's ~13.5M (see `as8199-Ai-usage.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Poll closing times: `closing_time` in `Poll`, `PollRepository.save`, `PollController` (create and cast), `ResultsService` and the `Clock` bean in `PollApplication`; `MutableClock`, `PollClosingTimeTest`, `ClosingTimeControllerTest`, `ResultsClosingTimeTest`, `ClosingTimeHttpTest`; Postman folder 5; the closing-time parts of `docs/API.md` and this README | *"so the code doesn't have closing times? If so, maybe i should work to do that, before the client"* and *"in this new branch i just put you on, implement the closing times please. Be sure to document AI usage, and figure out the estimated tokens yourself"* | **12,318,065** measured, about **14,420,000** estimated in total for the task (see `gm3132-closing-times.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | Tie handling: `tied_option_ids` and the tie rules in `CountingAlgorithms`, `CountResult` and `ResultsService`; `TieHandlingTest`, `TieResultsHttpTest` and the updated tie expectations in `CountingAlgorithmsTest` and `ResultsIntegrationTest`; the Postman tie checks; the Ties section of `docs/API.md` and change 14 in this README | *"Fix the tie logic"*, after a codebase review | **7,181,740** measured, about **8,300,000** estimated in total for the task (see `gm3132-ties.md`) |
 | **Claude Code** (Anthropic), model Claude Opus 5.5, CLI — Gabriel Mieses (iteration 2) | PostgreSQL integration tests (#49): `PostgresStorageTest` and `PostgresRestartTest`, the Testcontainers dependencies and version pin in `pom.xml`, the CI step that fails if they are skipped, and their README text | Asked how to use a real database, then to write the tests issue #49 asks for | **8,714,645** measured, about **9,700,000** estimated in total for the task (see `gm3132-postgres-tests.md`) |

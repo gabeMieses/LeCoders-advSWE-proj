@@ -3,7 +3,9 @@
 Tasks: fix the cast-ballot edge cases found in the iteration 1 demo (PR #29), fix the
 SpotBugs failure that followed (PR #58), equivalence partitions for cast ballot (issue #44,
 PR #63) and for create and read poll (issue #43, PR #64), the expanded Postman API tests
-(issue #47, PR #70), and this doc (issue #53). Iteration 1 is in
+(issue #47, PR #70), the third-party disclosure and project board (issue #52, PR #73), the
+cloud deployment to Google Cloud Run and Cloud SQL (issue #38, PR #75), and this doc
+(issue #53). Iteration 1 is in
 [jbdiei-cast-ballot.md](jbdiei-cast-ballot.md).
 
 ## Tool
@@ -33,7 +35,16 @@ PR #63) and for create and read poll (issue #43, PR #64), the expanded Postman A
 
    > lets work on 47. I don't want to do 50 yet because there are still more things to add, thus will decrease the branch coverage right ? want to wait till that is all taken care of to properlyget the right repoty
 
-7. Each task ended with *"yes commit and open a PR"*.
+7. Third-party code and board: *"lets work on 52 now"*. When Claude suggested asking for the
+   board to be made public, I corrected it:
+
+   > we have all the reviewers as read roles on the board, so it is all good, the assignment doesnt directly call for public
+
+8. Cloud deployment: *"for the GCP, I was given a code for credits but I do not know how to apply it"*, then:
+
+   > are you able to do the services then the rest, I believe I added everyone
+
+9. Each task ended with *"yes commit and open a PR"*.
 
 ## How I used it
 
@@ -81,7 +92,34 @@ PR #63) and for create and read poll (issue #43, PR #64), the expanded Postman A
    differently over real HTTP than in MockMvc, and documented that instead of testing it.
 6. **Git help.** Pulling main into my branch, whether to cancel a PR after a teammate
    merged first (no: merge main in and push), one branch per fix, and stacked PRs.
-7. **This doc (issue #53).** Claude counted the tokens below from the session log and
+7. **Third-party code and project board (issue #52, PR #73).** Claude searched the
+   iteration 2 code (client, CI workflow, Testcontainers tests, demo script, Postman
+   collections, PMD and SpotBugs config) for copied code and source links and found none. It
+   updated the README's Third-party code section with the libraries and CI tools that were
+   missing from it. It found that the README wrongly said there was no project board,
+   checked the board after I gave the GitHub CLI project access, linked it in the README, and
+   moved my cards to the right columns. I decided the board stays private, since the
+   reviewers already have read access.
+8. **Cloud deployment (issue #38, PR #75).** Claude explained how to redeem the education
+   credit code and whether entering a card was safe, then:
+   - installed the Google Cloud CLI and checked that the project was billed to the education
+     credits, not my card;
+   - turned on the needed APIs and created the Cloud SQL PostgreSQL 16 instance on the
+     smallest tier, after asking me first because it costs money each month;
+   - wrote the `Dockerfile` and two deploy scripts. `deploy/setup-cloud.sh` makes the
+     database, user and a random password that is stored only in Secret Manager and never
+     shown; `deploy/deploy.sh` builds with Cloud Build and deploys to Cloud Run;
+   - added Google's Cloud SQL socket factory to `pom.xml` so the service reaches the
+     database without a public allow-list;
+   - deployed, confirmed from the logs that the service used Cloud SQL and not the
+     in-memory database, and ran the full Postman collection against the public URL;
+   - ran the persistence collections with Cloud Run switched to a fresh container in
+     between, to show the data survives;
+   - wrote the README's Cloud deployment section and the cloud Postman environment.
+
+   I created the Google Cloud project, redeemed the credits, and gave the team and our
+   mentor access to it myself.
+9. **This doc (issue #53).** Claude counted the tokens below from the session log and
    marked three iteration 1 pieces that were never marked in the source:
    `saveIfFirstVote`, `findById` and `MockApiKeys`.
 
@@ -109,6 +147,12 @@ marked in the source with a comment or Javadoc line: "AI-generated with Claude C
 | `postman/persistence-1-write…`, `postman/persistence-2-read-after-restart…` | whole files | #70 |
 | `.github/workflows/CI.yml` | the "API tests across a service restart" step | #70 |
 | `docs/api-test-partitions.md` | whole file | #70 |
+| `README.md` | the iteration 2 parts of Third-party code and Project management | #73 |
+| `Dockerfile`, `.dockerignore`, `.gcloudignore` | whole files | #75 |
+| `deploy/setup-cloud.sh`, `deploy/deploy.sh` | whole files | #75 |
+| `pom.xml` | the Cloud SQL socket factory dependency | #75 |
+| `postman/cloud.postman_environment.json` | whole file | #75 |
+| `README.md` | the Cloud deployment section | #75 |
 
 ## Tokens used
 
@@ -126,9 +170,11 @@ counted here.
 | Cast ballot partitions (PR #63) | 16,823 | 3,777,936 |
 | Create and read poll partitions (PR #64) | 41,386 | 8,505,124 |
 | Postman API tests (PR #70) | 41,829 | 3,776,894 |
+| Third-party code and project board (PR #73) | 13,670 | 5,474,232 |
+| Cloud deployment (PR #75) | 21,722 | 9,078,763 |
 | Git help and branch questions | 2,161 | 928,952 |
-| Status checks and picking the next issue | 5,986 | 989,579 |
-| This doc (#53) | 12,297 | 2,211,377 |
+| Status checks, checking teammates' work and picking the next issue | 14,628 | 4,588,694 |
+| This doc (#53), first version and the update for #52 and #38 | 23,027 | 5,272,265 |
 
 ### Whole iteration 2
 
@@ -136,8 +182,8 @@ Counted up to when this doc was written.
 
 | Token type | Count |
 |---|---|
-| Input (not cached) | 346 |
-| Output | 159,073 |
-| Cache write | 713,493 |
-| Cache read | 25,952,354 |
-| **Total** | **26,825,266** |
+| Input (not cached) | 586 |
+| Output | 213,837 |
+| Cache write | 797,934 |
+| Cache read | 47,025,907 |
+| **Total** | **48,038,264** |

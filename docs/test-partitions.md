@@ -458,3 +458,142 @@ Boundary: 1 to 100 characters **after** leading and trailing whitespace is remov
 | Pre-configured key (`POLL_API_KEYS`) alongside registered keys | both accepted; not trimmed at request time | AKV `preConfiguredKey_isAcceptedAlongsideRegisteredKeys`, `configOnlyConstructor_knowsNoRegisteredClients` |
 | Registered keys on every poll endpoint | create, vote, results, delete work; only the creating key deletes; ballots record the submitting key | RCF `fullLifecycle_worksWithRegisteredKeysAndOwnershipFollowsTheKey`, `ballots_recordWhichClientInstanceSubmittedThem` |
 | Committed configuration | contains no API keys | RCF `committedProductionConfig_containsNoApiKeys` |
+
+---
+
+## Results and counting
+
+Issue #46: `CountingMethod.parse`, `CountingAlgorithms.count`, `ResultsService.results`,
+and `GET /polls/{pollId}/results`. The integration mappings also cover the results-side
+portion of #48; they do not claim completion of the other areas of that issue.
+
+<!-- AI-generated with OpenAI Codex. Prepared for review by Haoran Guo. -->
+
+**Test classes**
+
+| Short name | Class | Level | Shared setup and test doubles |
+|---|---|---|---|
+| CM | `results/CountingMethodTest` | Parsing unit | Parameterized exact wire values and invalid strings; no Spring context |
+| CA | `results/CountingAlgorithmsTest` | Pure counting class | `ResultsTestFixtures` supplies elections and invalid inputs; each method is exercised without storage |
+| TH | `results/TieHandlingTest` | Counting unit | Hand-calculated tied elections and ranked-choice round histories |
+| RS | `results/ResultsServiceTest` | Service class with Mockito storage | Mock `PollRepository` and `RankedBallotStore`; includes corrupt data that valid writes cannot produce |
+| RP | `results/ResultsControllerPartitionsTest` | Endpoint through MockMvc | Whole application, real repositories; helper creates a valid 3-option poll |
+| RH | `integration/ResultsHttpTest` | Internal integration over real HTTP | Random-port server and `TestRestTemplate`; create, cast, count and delete using shared test keys |
+| RI | `integration/ResultsIntegrationTest` | Internal integration | Real repositories on an in-memory H2 database, real ballot-store adapter and service; reuses the unit election oracle |
+| RC | `results/ResultsServiceClassTest` | Service class with real objects | H2-backed repositories and `MutableClock`; successive calls as stored data changes |
+| CT | `results/ResultsClosingTimeTest` | Service and repository integration | H2-backed repositories and a controlled clock |
+| SA | `results/StorageAndAuthTest` | Storage/authentication class | Real repositories and ballot-store adapter; constructed validators for key-policy cases |
+
+In the tables below, `n = 3` and option IDs are `[0,1,2]` unless stated otherwise.
+The counting unit accepts arbitrary distinct non-null IDs (for example `[10,2]`);
+the service uses IDs assigned by the poll. Poll-creation limits such as 50 options
+belong to the create-poll section, not a separate upper limit in the counting unit.
+
+### `counting_method`: parsing, service and endpoint
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Each supported exact value | `plurality`, `ranked_choice`, `borda` | Parse to matching enum; requested method is used, even if different from the poll's creation method | CM `parsesExactWireValues`; RS `requestedMethodsUseSharedElectionOracle`, `readsActualStoredRankingsAndHonorsRequestedMethod`; RH `returnsPopulatedResultsOverHttp` |
+| Missing or empty | `null`, absent query parameter, `""` | Parser throws `IllegalArgumentException`; service and endpoint return 400 | CM `rejectsMissingEmptyCaseWhitespaceAndUnknownValues`; RS `invalidMethodPartitionsNeverAccessStorage`; RP `invalidMethodsReturnBadRequestForExistingPoll` |
+| Wrong case | `PLURALITY`, `Ranked_choice`, `Borda` | Rejected, not normalized | Same CM, RS and RP invalid-method tests |
+| Blank or padded | `" "`, `" plurality"`, `"plurality "` | Rejected, not trimmed | Same CM, RS and RP invalid-method tests |
+| Unsupported name or separator | `approval`, `ranked-choice` | Rejected with 400 at service/endpoint | Same CM, RS and RP invalid-method tests |
+| Null enum passed directly to counting | `null` with valid options and ballots | `IllegalArgumentException` | CA `invalidOptionsAndMethodsAreRejected` |
+| Invalid method and unknown poll together | `approval`, poll `999999` | 400 before poll lookup; mocked storage is not accessed | RS `invalidMethodPartitionsNeverAccessStorage`; RH `rejectsUnauthorizedMalformedAndUnknownRequests` |
+
+### Counting inputs: options and ballots
+
+Invalid unit inputs below throw `IllegalArgumentException`. The shared invalid-option
+and invalid-ranking tests loop over all three counting methods. These are internal
+counting inputs, not a request body on the GET endpoint.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing option list | `null` | Reject | CA `rejectsEachInvalidOptionPartition[null options]` |
+| Below minimum option count | `[]`, `[0]` | Reject | CA `rejectsEachInvalidOptionPartition[zero options, one option]` |
+| Exactly two options (lower boundary) | `[10,2]` | Count correctly without changing input order or lists | CA `acceptsExactlyTwoOptionsAndDoesNotMutateInputs` |
+| Three options (just above minimum) | `[0,1,2]` | Hand-calculated scores and winner match for every method | CA `matchesSharedElectionOracle` |
+| Duplicate or null option ID | `[0,0]`, `[0,null]` | Reject | CA `rejectsEachInvalidOptionPartition[duplicate options, null option]` |
+| Missing ballot collection | `null` | Reject, distinct from an empty election | CA `rejectsEachInvalidRankingPartition[missing set]` |
+| Zero ballots (lower boundary) | `[]` | Zero counts, no winner, no tie, no rounds | CA `emptyPollHasNoWinner`; TH `noBallotsMeansNoWinnerAndNoTie`; RS `existingEmptyPollReturnsZeroCountsForEveryMethod` |
+| One ballot (just above boundary) | `[2]`, `[2,0]`, `[2,0,1]` | Option 2 wins for every method; total is 1 | CA `oneBallotSupportsMinimumAndPartialRankingLengths` |
+| Several ballots | `[1,0,2]`, `[1]`, `[0,1]` | Plurality/ranked choice `{0:1,1:2,2:0}`; Borda `{0:3,1:5,2:0}`; winner 1 | CA `matchesSharedElectionOracle`; RS `requestedMethodsUseSharedElectionOracle`; RI `realRepositoriesMatchUnitTestElectionOracle` |
+| Null ballot or zero-length ranking | `[null]`, `[[]]` | Reject | CA `rejectsEachInvalidRankingPartition[null ballot, empty ranking]` |
+| Ranking length 1 (minimum), 2 (partial), n (full) | `[2]`, `[2,0]`, `[2,0,1]` | Accept all; unranked options receive zero Borda points | CA `oneBallotSupportsMinimumAndPartialRankingLengths` |
+| Ranking length n+1 | `[0,1,2,3]` | Reject because it includes an unknown ID | CA `rejectsEachInvalidRankingPartition[too many ranks]` |
+| Duplicate or null ranking entry | `[0,0]`, `[0,null]` | Reject | CA `rejectsEachInvalidRankingPartition[duplicate option, null option]` |
+| Below/above assigned option range | `[-1]`, `[3]` | Reject as unknown IDs | CA `rejectsEachInvalidRankingPartition[below option range, above option range]` |
+| At both assigned ID boundaries | IDs 0 and 2 in valid rankings | Accept | CA `matchesSharedElectionOracle`, `oneBallotSupportsMinimumAndPartialRankingLengths` |
+| Any of the eight corrupt ballot partitions returned by storage | `ResultsTestFixtures.invalidBallotSets()` | Service returns 500 `Invalid stored ballot data`, with the validation exception as cause | RS `corruptRankingPartitionsReturnServerError` |
+
+### Counting results, ties and ranked-choice boundaries
+
+For plurality and Borda, equal highest scores mean a tie. For ranked choice, a tie
+ends the count when **every remaining option** is level. A tie returns
+`winning_option_id: null` and ascending `tied_option_ids`; it does not select the
+lowest ID as winner. A unique winner and an empty election both have an empty tie list.
+
+| Partition | Example / boundary | Expected | Tests |
+|---|---|---|---|
+| Plurality with lower ranks and zero-vote options | First-choice counts 1,2,0 | Only first choices count; zero-vote options retained | CA `pluralityIgnoresLowerRanksAndRetainsZeroVoteOptions` |
+| Borda full and partial rankings | n=3; scores per rank 2,1,0 | Points use poll option count, not ranking length; unranked options get zero | CA `bordaUsesPollOptionCountAndZeroForUnrankedOptions` |
+| Unique top score, including ties below first | One leader, other options level | Winner set; tie list empty | TH `clearWinnerHasEmptyTieList`, `pluralityTieBelowFirstPlaceDoesNotMatter` |
+| Two-way / all-option plurality tie | 2,1,2 / 1,1,1 | No winner; only top tied IDs listed | TH `pluralityTwoWayTieForFirst`, `pluralityTieAmongEveryOption` |
+| Borda points tie, including different plurality result | Equal points with unequal first-choice counts | No Borda winner even if plurality has one | TH `bordaTieOnPoints`, `bordaCanTieWhenPluralityHasWinner` |
+| Option order differs from numeric order | `[10,2]`, one vote each | Tie list `[2,10]` for all methods | CA `tieHasNoWinnerAndListsTiedIdsRegardlessOfOptionOrder` |
+| Ranked-choice leader below half | 2,2,2 of 6 | Not a majority; all equal, so stop as a three-way tie | CA `rankedChoiceChecksBelowAtAndAboveHalf[2,2,2]`; TH `rankedChoiceThreeWayTieInFirstRoundEliminatesNothing` |
+| Ranked-choice leader exactly half | 3,2,1 of 6 | No immediate majority; eliminate the last option and continue | CA `rankedChoiceChecksBelowAtAndAboveHalf[3,2,1]` |
+| Ranked-choice leader just above half | 4,1,1 of 6 | Win immediately; no elimination | CA `rankedChoiceChecksBelowAtAndAboveHalf[4,1,1]`, `immediateMajorityNeedsNoElimination` |
+| Transfer to next active preference | First round 2,2,1 | Eliminate last option; transfer its vote, retain round history | CA `rankedChoiceTransfersVotesAcrossMultipleRounds`; RH `rankedChoiceTransfersPostedBallotsAndRecordsRounds` |
+| Exhausted partial ballot | 3 of 6 becomes 3 of 5 active | Exhausted vote leaves majority denominator; total ballots stays 6 | CA `exhaustedVotesLeaveMajorityDenominatorAndTotalStaysFixed` |
+| Final-round tie after elimination | 2,2,1 becomes 2,2 | Stop with two tied IDs; no further elimination | TH `rankedChoiceTieInFinalRoundAfterAnElimination` |
+| Last-place tie resolved by history | Current tied counts, earlier counts differ | Look backwards, most recent round first; retain lowest-count tied candidates until one remains | TH `rankedChoiceLastPlaceTieIsDecidedByTheEarlierRound`, `rankedChoiceLooksBackOnlyAsFarAsTheMostRecentRoundThatDiffers` |
+| Last-place tie unresolved by history | No earlier difference | Eliminate highest ID among those still tied for last | TH `rankedChoiceLastPlaceTieLevelInEveryRoundEliminatesHighestId`; CA `rankedChoiceEliminatesHighestIdWhenLastPlaceWasLevelInEveryRound` |
+| Mutation attempted after counting | Modify inputs, counts, rounds or tie list | Inputs were not changed by counting; result collections are immutable | CA `acceptsExactlyTwoOptionsAndDoesNotMutateInputs`, `rankedChoiceTransfersVotesAcrossMultipleRounds`; TH `tieListIsImmutable` |
+
+### GET results: authentication and `pollId`
+
+These rows hold other inputs valid unless a combined-error case is named. Spring binds
+the path to a `long` before calling the controller; after binding, the controller checks
+the API key, then the service checks the method and poll existence.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| Missing or unknown key on a numeric unknown poll | No header, `wrong` | 401 before revealing missing poll | RH `rejectsUnauthorizedMalformedAndUnknownRequests` |
+| Owner or another valid client's key | Client A / B | Both can read the same results, 200 | RH `returnsPopulatedResultsOverHttp` |
+| Existing empty poll | Newly created poll ID | 200 with zero counts, no winner and no rounds | RH `createThenQueryEmptyPollUsingReturnedIds`; RS `existingEmptyPollReturnsZeroCountsForEveryMethod` |
+| Missing poll within long range | `Long.MIN_VALUE`, `-1`, `0`, `Long.MAX_VALUE` | 404, not an empty result | RP `representableUnknownPollIdsReturnNotFound` |
+| Other absent representable IDs | `1`, `77` in mocked storage | 404; ballot store not queried | RS `absentNumericPollIdsReturnNotFound` |
+| Letters or fraction | `abc`, `1.5` | 400 at path binding | RP `nonNumericAndOverflowingPollIdsReturnBadRequest` |
+| Just outside either long boundary | `9223372036854775808`, `-9223372036854775809` | 400 at path binding | RP `nonNumericAndOverflowingPollIdsReturnBadRequest` |
+| Deleted poll | ID after successful deletion | 404 for all three counting methods; other poll still works | RH `deletionRemovesResultsAndPreservesOtherPolls`; RI `deletionAndPollIsolationUseRealStorage` |
+
+### Closing time and successive reads
+
+Results remain readable while voting is open and after closing. These tests concern the
+reported status and counted ballots; ballot rejection at the deadline is mapped in the
+cast-ballot section. C is the configured closing instant.
+
+| Partition | Example | Expected | Tests |
+|---|---|---|---|
+| No closing time | Clock advanced to 2099 | `closing_time` null, `closed` false | CT `pollWithoutClosingTimeIsNeverClosed` |
+| Just before closing | C - 1 ms | UTC closing timestamp, `closed` false | CT `openPollReportsItsClosingTimeAndIsNotClosed` |
+| Exactly at closing | C | `closed` true | CT `pollIsClosedFromItsClosingTime`; RC `closedFlagFollowsTheClockBetweenCalls` |
+| After closing | C + 1 second; C + 1 hour | Still counts earlier ballots; `closed` true | CT `closedPollStillCountsTheBallotsCastBeforeClosing`, `pollIsClosedFromItsClosingTime` |
+| Same data read repeatedly | Same method and poll | Equal result; no ballot changes | RI `realRepositoriesMatchUnitTestElectionOracle` |
+| Ballots added between reads | Empty, one vote, tie, then unique winner | New results reflect current data; earlier responses remain snapshots | RI `sequentialReadsTrackNewBallotsWithoutChangingEarlierResults`; RC `resultsFollowEachNewBallotAndEarlierAnswersStayUnchanged` |
+| Counting methods changed between reads | Plurality, ranked choice, Borda, plurality | Counting never alters what later methods see | RC `countingOneWayDoesNotChangeTheBallotsAnotherCountSees` |
+| Ballots removed, then poll removed | Several, then zero, then missing | Zero-ballot result followed by 404; other poll unaffected | RC `removingBallotsThenThePollIsSeenByTheNextCall` |
+| Invalid or duplicate cast | Unknown option / repeated voter | Rejected ballot does not increase result total | RH `rejectedBallotsDoNotChangeResultsAndKeyPolicyIsShared` |
+| Storage snapshot / poll isolation | Same voter on two polls; later writes | Earlier ranking snapshot immutable; each poll counted separately | SA `ballotsAreImmutableSnapshotsAndPollsAreIsolated`; RI `deletionAndPollIsolationUseRealStorage` |
+
+### Shared oracle and test scope
+
+`ResultsTestFixtures.elections()` supplies the same hand-calculated expected counts to
+CA, RS and RI. RS isolates the service using mocks, while RI checks the same elections
+through real H2-backed repositories and `RepositoryRankedBallotStore`. RH independently
+posts equivalent ballots over real HTTP. RP covers binding and query partitions with
+MockMvc. The PostgreSQL external-integration suite is a separate concern (#49).
+
+This section maps existing tests; it does not report a new test run or coverage percentage.
+All class paths above reflect the current `results/` and `integration/` packages.
