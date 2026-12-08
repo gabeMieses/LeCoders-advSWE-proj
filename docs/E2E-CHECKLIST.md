@@ -98,10 +98,10 @@ numbers on any service implementing the API.
 
 ## Recorded runs
 
-| Date | Service | Client commit | Ids used | Result |
-|---|---|---|---|---|
-| 2026-12-07 | Local (`mvn spring-boot:run`, H2, JDK 20) | `87e8ec6` | P1 = 5, P2 = 6, P3 = 7 | **36 of 36 passed** |
-| | Cloud | | | Not run yet: waiting for the deployment (issue #38) |
+| Date | Tester | Service | Client commit | Ids used | Result |
+|---|---|---|---|---|---|
+| 2026-12-07 | Jason Dixon | Local (`mvn spring-boot:run`, H2, JDK 20) | `87e8ec6` | P1 = 5, P2 = 6, P3 = 7 | **36 of 36 passed** |
+| | | Cloud | | | Not run yet: waiting for the deployment (issue #38) |
 
 Notes on the local run:
 

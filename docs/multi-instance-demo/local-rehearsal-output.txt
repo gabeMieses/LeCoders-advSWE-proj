@@ -1,0 +1,120 @@
+Service: http://localhost:8080
+Started: 2026-12-08T00:13:54Z
+
+### 1. Each laptop registers and gets its own API key
+
+[laptop-a]$ poll-client register --name Election Simulator
+Registered instance 'default' as client 4 (Election Simulator) with http://localhost:8080
+API key saved to <temp>/laptop-a/default.properties
+[exit 0]
+
+[laptop-b]$ poll-client register --name Election Simulator
+Registered instance 'default' as client 5 (Election Simulator) with http://localhost:8080
+API key saved to <temp>/laptop-b/default.properties
+[exit 0]
+
+[laptop-c]$ poll-client register --name Election Simulator
+Registered instance 'default' as client 6 (Election Simulator) with http://localhost:8080
+API key saved to <temp>/laptop-c/default.properties
+[exit 0]
+
+Saved keys (first 8 characters):
+  laptop-a  d97046fd...
+  laptop-b  dd2fbbb6...
+  laptop-c  50b1a967...
+
+### 2. Laptop A creates a poll and shares its id
+Created poll 2: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never
+
+### 3. Laptops B and C read the poll by its id
+
+[laptop-b]$ poll-client show 2
+Poll 2: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never, status: open
+Another instance created this poll; only it may delete it.
+[exit 0]
+
+[laptop-c]$ poll-client show 2
+Poll 2: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never, status: open
+Another instance created this poll; only it may delete it.
+[exit 0]
+
+### 4. All three laptops cast ballots at the same time (3 x 200 voters, in parallel)
+
+[laptop-a] Cast 200 ballot(s): 200 accepted, 0 rejected.
+
+[laptop-b] Cast 200 ballot(s): 200 accepted, 0 rejected.
+
+[laptop-c] Cast 200 ballot(s): 200 accepted, 0 rejected.
+
+### 5. The same voter cannot vote again through a different laptop
+
+[laptop-c]$ poll-client vote 2 a-1 0
+Error 400: voter a-1 has already voted on this poll
+[exit 1]
+
+### 6. All three laptops see the same results
+
+[laptop-a]$ poll-client compare 2
+Poll 2: Where should the team offsite be?
+600 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Beach (0)                      Beach (0) 180, Mountains (1) 164, City (2) 159, Lake (3) 97
+  ranked_choice   Beach (0)                      Beach (0) 304, Mountains (1) 296 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 1033, Mountains (1) 996, City (2) 915, Lake (3) 656
+All three methods agree: Beach (0).
+[exit 0]
+
+[laptop-b]$ poll-client compare 2
+Poll 2: Where should the team offsite be?
+600 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Beach (0)                      Beach (0) 180, Mountains (1) 164, City (2) 159, Lake (3) 97
+  ranked_choice   Beach (0)                      Beach (0) 304, Mountains (1) 296 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 1033, Mountains (1) 996, City (2) 915, Lake (3) 656
+All three methods agree: Beach (0).
+[exit 0]
+
+[laptop-c]$ poll-client compare 2
+Poll 2: Where should the team offsite be?
+600 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       Beach (0)                      Beach (0) 180, Mountains (1) 164, City (2) 159, Lake (3) 97
+  ranked_choice   Beach (0)                      Beach (0) 304, Mountains (1) 296 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 1033, Mountains (1) 996, City (2) 915, Lake (3) 656
+All three methods agree: Beach (0).
+[exit 0]
+
+### 7. Only the laptop that created the poll can delete it
+
+[laptop-b]$ poll-client delete 2
+Error 401: only the client program that created the poll may delete it
+[exit 1]
+
+[laptop-c]$ poll-client delete 2
+Error 401: only the client program that created the poll may delete it
+[exit 1]
+
+[laptop-a]$ poll-client delete 2
+Deleted poll 2 and its 600 ballot(s).
+[exit 0]
+
+[laptop-c]$ poll-client show 2
+Error 404: unknown poll_id 2
+[exit 1]
+
+Finished: 2026-12-08T00:14:04Z
