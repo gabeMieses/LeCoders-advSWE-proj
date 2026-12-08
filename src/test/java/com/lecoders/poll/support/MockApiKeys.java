@@ -2,6 +2,8 @@ package com.lecoders.poll.support;
 
 /**
  * Fake API keys and the API key header name, shared by tests that call the poll endpoints.
+ *
+ * <p>AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
  */
 public final class MockApiKeys {
 
