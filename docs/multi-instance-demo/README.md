@@ -16,9 +16,9 @@ Cloud Shell. Each machine needs Java 17+ and the client jar.
 
 ```bash
 cd client && mvn -q package -DskipTests
+script -q ../docs/multi-instance-demo/cloud-run-<date>-laptop.txt   # records the session
 export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app
 alias poll-client="java -jar $PWD/target/poll-client.jar"
-script -q ../docs/multi-instance-demo/cloud-run-<date>-laptop.txt   # records the session
 ```
 
 **Machine 2, Cloud Shell** (the `>_` button in the Google Cloud console):
@@ -26,10 +26,12 @@ script -q ../docs/multi-instance-demo/cloud-run-<date>-laptop.txt   # records th
 ```bash
 git clone https://github.com/gabeMieses/LeCoders-advSWE-proj.git
 cd LeCoders-advSWE-proj/client && mvn -q package -DskipTests
+script -q ~/cloud-run-<date>-cloudshell.txt                        # records the session
 export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app
 alias poll-client="java -jar $PWD/target/poll-client.jar"
-script -q ~/cloud-run-<date>-cloudshell.txt                        # records the session
 ```
+
+`script` starts a new shell, so set the URL and the alias after it, as above.
 
 Each machine uses the default instance, so there is no `--instance` option: the machines are
 told apart only by the key each one gets in step 1.
@@ -47,7 +49,7 @@ told apart only by the key each one gets in step 1.
 | 9 | Cloud Shell | `poll-client show <P>` | `Error 404: unknown poll_id <P>` |
 
 **Evidence.** Type `exit` on both machines to stop recording. Download the Cloud Shell file
-(**⋮ → Download**, path `~/cloud-run-<date>-cloudshell.txt`) into this folder. Take a
+(run `cloudshell download ~/cloud-run-<date>-cloudshell.txt`, or **⋮ → Download**) into this folder. Take a
 screenshot of step 6 on each machine, `cloud-run-<date>-laptop.png` and
 `cloud-run-<date>-cloudshell.png`. Then add a row to the log below.
 
