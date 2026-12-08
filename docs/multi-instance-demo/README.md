@@ -5,55 +5,71 @@ on different machines. This folder holds the steps for that demo and the evidenc
 run. How the service tells instances apart is explained in the main README, in
 [Multiple client instances](../../README.md#multiple-client-instances).
 
-## The three-laptop run (cloud)
+## The two-machine run (cloud)
 
-Three teammates, each on their own laptop, run the client against the cloud deployment at
-the same time. Each laptop needs Java 17+ and the client jar (`cd client && mvn package`), and:
+Two client instances run at the same time on two different machines against the cloud
+deployment: a laptop and [Google Cloud Shell](https://cloud.google.com/shell), a Linux VM in
+Google's data center with its own network address. A teammate's laptop works the same way as
+Cloud Shell. Each machine needs Java 17+ and the client jar.
+
+**Machine 1, the laptop** (from the repository root):
 
 ```bash
-export POLL_SERVICE_URL=<Cloud Run URL from the main README>
-alias poll-client="java -jar $(pwd)/target/poll-client.jar"
+cd client && mvn -q package -DskipTests
+export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app
+alias poll-client="java -jar $PWD/target/poll-client.jar"
+script -q ../docs/multi-instance-demo/cloud-run-<date>-laptop.txt   # records the session
 ```
 
-Each laptop uses the default instance, so there is no `--instance` option: the laptops are
-told apart by the key each one gets in step 1.
+**Machine 2, Cloud Shell** (the `>_` button in the Google Cloud console):
 
-| # | Laptop | Command | Expected |
+```bash
+git clone https://github.com/gabeMieses/LeCoders-advSWE-proj.git
+cd LeCoders-advSWE-proj/client && mvn -q package -DskipTests
+export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app
+alias poll-client="java -jar $PWD/target/poll-client.jar"
+script -q ~/cloud-run-<date>-cloudshell.txt                        # records the session
+```
+
+Each machine uses the default instance, so there is no `--instance` option: the machines are
+told apart only by the key each one gets in step 1.
+
+| # | Machine | Command | Expected |
 |---|---|---|---|
-| 1 | A, B and C | `poll-client register --name "Election Simulator"` | Each gets a different client id; `whoami` shows it |
-| 2 | A | `poll-client create "Where should the team offsite be?" Beach Mountains City Lake` | `Created poll <P>`. **A posts `<P>` in the team chat** |
-| 3 | B and C | `poll-client show <P>` | The same question and options, and `Another instance created this poll` |
-| 4 | A, B and C, **at the same time** (count down in the call) | A: `poll-client simulate <P> 200 --seed 11 --voter-prefix a-`; B: the same with `--seed 22 --voter-prefix b-`; C: `--seed 33 --voter-prefix c-` | Each prints `200 accepted, 0 rejected` |
-| 5 | C | `poll-client vote <P> a-1 0` | `Error 400: voter a-1 has already voted on this poll` (a voter A submitted) |
-| 6 | A, B and C | `poll-client compare <P>` | All three show `600 ballot(s)` and identical tables |
-| 7 | B, then C | `poll-client delete <P>` | `Error 401: only the client program that created the poll may delete it` |
-| 8 | A | `poll-client delete <P>` | `Deleted poll <P> and its 600 ballot(s).` |
-| 9 | C | `poll-client show <P>` | `Error 404: unknown poll_id <P>` |
+| 1 | Both | `poll-client register` | Each gets a different client id |
+| 2 | Laptop | `poll-client create "Where should the team offsite be?" Beach Mountains City Lake` | `Created poll <P>` |
+| 3 | Cloud Shell | `poll-client show <P>` | The same question and options, and `Another instance created this poll` |
+| 4 | Both, **at the same time** | Laptop: `poll-client simulate <P> 200 --seed 11 --voter-prefix laptop-`; Cloud Shell: `poll-client simulate <P> 200 --seed 22 --voter-prefix shell-` | Each prints `200 accepted, 0 rejected` |
+| 5 | Cloud Shell | `poll-client vote <P> laptop-1 0` | `Error 400: voter laptop-1 has already voted on this poll` (a voter the laptop submitted) |
+| 6 | Both | `poll-client compare <P>` | Both show `400 ballot(s)` and identical tables |
+| 7 | Cloud Shell | `poll-client delete <P>` | `Error 401: only the client program that created the poll may delete it` |
+| 8 | Laptop | `poll-client delete <P>` | `Deleted poll <P> and its 400 ballot(s).` |
+| 9 | Cloud Shell | `poll-client show <P>` | `Error 404: unknown poll_id <P>` |
 
-**Evidence.** Each laptop saves its terminal output as `cloud-run-<date>-laptop-<a|b|c>.txt`
-in this folder (copy from the terminal, or run each command with `2>&1 | tee -a <file>`),
-and takes one screenshot of step 6, `cloud-run-<date>-laptop-<a|b|c>.png`. Then add a row to
-the log below.
+**Evidence.** Type `exit` on both machines to stop recording. Download the Cloud Shell file
+(**⋮ → Download**, path `~/cloud-run-<date>-cloudshell.txt`) into this folder. Take a
+screenshot of step 6 on each machine, `cloud-run-<date>-laptop.png` and
+`cloud-run-<date>-cloudshell.png`. Then add a row to the log below.
 
-## Local rehearsal
+## Rehearsal script
 
-[`local-rehearsal.sh`](local-rehearsal.sh) runs the same nine steps on one machine. It
-simulates three laptops by giving each instance its own key folder, and casts the three
-laptops' 600 ballots in parallel. Run it from the repository root with the service running
-and the client built:
+[`local-rehearsal.sh`](local-rehearsal.sh) runs the same steps from one machine with three
+instances, each with its own key folder, and casts their 600 ballots in parallel. Run it from
+the repository root with the client built:
 
 ```bash
 docs/multi-instance-demo/local-rehearsal.sh                  # local service
-POLL_SERVICE_URL=<Cloud Run URL> docs/multi-instance-demo/local-rehearsal.sh   # cloud
+POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app \
+    docs/multi-instance-demo/local-rehearsal.sh              # cloud service
 ```
 
-It doesn't replace the three-laptop run, but it tests the same behaviour and can be run any
-time. [`local-rehearsal-output.txt`](local-rehearsal-output.txt) is the output of the
-recorded run below.
+It doesn't replace the two-machine run, but it tests the same behaviour, with more instances
+and more simultaneous ballots, and can be run any time.
 
 ## Run log
 
-| Date (UTC) | Run | Service | Laptops / testers | Result | Evidence |
+| Date (UTC) | Run | Service | Machines / tester | Result | Evidence |
 |---|---|---|---|---|---|
-| 2026-12-08 | Local rehearsal, 3 instances on one machine | Local, `mvn spring-boot:run` (H2), main at `d747b65` | One laptop, run by Jason Dixon | All 9 steps as expected. 600 ballots cast in parallel, all accepted; all three instances saw identical results; B and C refused delete (401), A deleted | [`local-rehearsal-output.txt`](local-rehearsal-output.txt) |
-| | Three laptops | Cloud (waits for #38) | | Not run yet | |
+| 2026-12-08 | Rehearsal, 3 instances on one machine | Local, `mvn spring-boot:run` (H2), main at `d747b65` | One laptop, Jason Dixon | All steps as expected. 600 ballots cast in parallel, all accepted; all three instances saw identical results; the two non-owners were refused delete (401), the owner deleted | [`local-rehearsal-output.txt`](local-rehearsal-output.txt) |
+| 2026-12-08 | Rehearsal, 3 instances on one machine | Cloud Run + Cloud SQL, main at `223d5b2` | One laptop, Jason Dixon | Same as above, against the deployed service | [`cloud-rehearsal-2026-12-08.txt`](cloud-rehearsal-2026-12-08.txt) |
+| | Two machines (laptop + Cloud Shell) | Cloud Run + Cloud SQL | | Not run yet | |

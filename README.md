@@ -370,7 +370,7 @@ How this is tested:
 | Two instances with the same name get different ids and keys; 500 concurrent registrations all get unique keys | `ClientRepositoryTest` |
 | Instances of the same program are told apart, only the creator deletes, ballots record the submitting instance, never-issued keys are rejected | `RegisteredClientFlowTest` |
 | 20 simultaneous votes by the same voter store exactly one ballot, in memory and on PostgreSQL | `BallotRepositoryTest`, `PostgresStorageTest` |
-| Three client instances, each with its own key folder, cast 600 ballots in parallel through the client program and see identical results; only the creator deletes | [docs/multi-instance-demo/](docs/multi-instance-demo/README.md): a repeatable script, its recorded output, and the steps and log for the three-laptop run against the cloud |
+| Three client instances, each with its own key folder, cast 600 ballots in parallel through the client program and see identical results; only the creator deletes | [docs/multi-instance-demo/](docs/multi-instance-demo/README.md): a repeatable script, its recorded output, and the steps and log for the two-machine run against the cloud |
 
 ---
 
