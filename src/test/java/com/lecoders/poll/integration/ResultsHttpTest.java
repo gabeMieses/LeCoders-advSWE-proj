@@ -1,8 +1,9 @@
-package com.lecoders.poll.results;
+package com.lecoders.poll.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.lecoders.poll.results.CountingMethod;
 import com.lecoders.poll.support.MockApiKeys;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
+// Test level: Internal integration: cast ballot → BallotRepository → RepositoryRankedBallotStore →
+// ResultsService → GET results, over real HTTP. Label AI-generated with Claude Code (Opus 5.5);
+// reviewed and tested by Gabriel Mieses.
 /**
  * Creates, casts and counts using real HTTP only, as integration cover for Issue #6.
  *

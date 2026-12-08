@@ -23,6 +23,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
+// Test level: Class test of ResultsService with mocked storage, for errors real storage cannot
+// produce; ResultsServiceClassTest covers it with real objects. Label AI-generated with Claude
+// Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Mocked repository tests distinguish bad requests from corrupt storage.
  *

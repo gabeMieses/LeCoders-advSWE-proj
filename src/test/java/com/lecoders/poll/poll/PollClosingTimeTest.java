@@ -26,6 +26,8 @@ import org.springframework.context.annotation.Import;
  */
 // Runs against a real (in-memory H2) database since iteration 2 persistent storage;
 // converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Unit test of Poll.isClosedAt, plus PollRepository keeping the closing time. Label
+// AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @RepositoryTest
 @Import(PollRepository.class)
 class PollClosingTimeTest {

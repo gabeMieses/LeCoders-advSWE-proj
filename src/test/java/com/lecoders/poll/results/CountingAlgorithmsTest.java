@@ -14,6 +14,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+// Test level: Class test of CountingAlgorithms (pure functions, no state): every counting method
+// and its validation. Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by
+// Gabriel Mieses.
 /**
  * Hand-calculated election examples and invalid-data tests for Issue #6.
  *

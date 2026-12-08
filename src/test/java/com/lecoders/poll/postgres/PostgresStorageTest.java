@@ -32,6 +32,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+// Test level: External integration: the repositories and JPA mapping → PostgreSQL in Docker
+// (Testcontainers). Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel
+// Mieses.
 /**
  * External integration: PostgreSQL via Testcontainers.
  *

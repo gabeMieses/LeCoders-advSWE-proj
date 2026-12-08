@@ -33,6 +33,9 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 // Full application with its own in-memory database (iteration 2 persistent storage);
 // switched from @WebMvcTest by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Endpoint test (MockMvc slice) of DELETE /polls/{pollId} with both repositories
+// mocked; integration/DeletePollIntegrationTest reruns these scenarios on real repositories. Label
+// AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @SpringBootTest
 @AutoConfigureMockMvc
 class DeletePollControllerTest {

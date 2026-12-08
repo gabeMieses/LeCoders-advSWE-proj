@@ -17,6 +17,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+// Test level: Unit test of CreatePollRequest parsing; no Spring, no storage. Label AI-generated
+// with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Unit tests for {@link CreatePollRequest#parse}, grouped by input. Each test changes one
  * field of an otherwise valid body, so a failure points at that field's partition.

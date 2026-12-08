@@ -14,6 +14,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+// Test level: Unit test of PollView; no Spring, no storage. Label AI-generated with Claude Code
+// (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Unit tests for {@link PollView#of}: how a stored poll is turned into the
  * {@code GET /polls/{pollId}} response for one caller at one moment. Partitions: polls with and

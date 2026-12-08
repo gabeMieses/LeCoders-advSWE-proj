@@ -16,6 +16,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+// Test level: Endpoint test of GET /polls/{pollId}/results input partitions, through the whole
+// application with real repositories. Label AI-generated with Claude Code (Opus 5.5); reviewed and
+// tested by Gabriel Mieses.
 /**
  * Result endpoint input partitions through Spring MVC and real service/repositories.
  *

@@ -43,6 +43,9 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 // Full application with its own in-memory database (iteration 2 persistent storage);
 // switched from @WebMvcTest by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Endpoint test (MockMvc slice) of closing_time on POST /polls and ballots, with real
+// repositories and a MutableClock. Label AI-generated with Claude Code (Opus 5.5); reviewed and
+// tested by Gabriel Mieses.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(MutableClock.Config.class)

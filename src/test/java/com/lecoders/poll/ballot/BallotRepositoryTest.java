@@ -16,6 +16,9 @@ import org.springframework.test.annotation.DirtiesContext;
 // AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
 // Runs against a real (in-memory H2) database since iteration 2 persistent storage;
 // converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Class test of BallotRepository on an in-memory database: sequences of
+// saveIfFirstVote, findByPollId and deleteByPollId on shared stored ballots. Label AI-generated
+// with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @RepositoryTest
 @Import(BallotRepository.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)

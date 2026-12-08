@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.ResultActions;
 // AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 // Full application with its own in-memory database (iteration 2 persistent storage);
 // switched from @WebMvcTest by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Endpoint test (MockMvc slice) of POST /polls. Label AI-generated with Claude Code
+// (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @SpringBootTest
 @AutoConfigureMockMvc
 class CreatePollControllerTest {

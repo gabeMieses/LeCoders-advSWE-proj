@@ -24,6 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
  */
 // Runs against a real (in-memory H2) database since iteration 2 persistent storage;
 // converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Class test of storage and auth invariants: immutable ballot snapshots, per-poll
+// isolation, saved option order, an empty key list. Label AI-generated with Claude Code (Opus
+// 5.5); reviewed and tested by Gabriel Mieses.
 @RepositoryTest
 @Import({PollRepository.class, BallotRepository.class})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)

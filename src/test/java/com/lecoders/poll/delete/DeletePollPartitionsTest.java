@@ -24,6 +24,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+// Test level: Endpoint test of DELETE /polls/{pollId} partitions and boundaries, through the whole
+// application with real repositories. Label AI-generated with Claude Code (Opus 5.5); reviewed and
+// tested by Gabriel Mieses.
 /**
  * Boundary and partition tests for {@code DELETE /polls/{pollId}} that the existing delete
  * tests do not reach, through the whole application with real repositories and only the clock

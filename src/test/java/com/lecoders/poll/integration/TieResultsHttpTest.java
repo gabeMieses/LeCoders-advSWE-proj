@@ -1,4 +1,4 @@
-package com.lecoders.poll.results;
+package com.lecoders.poll.integration;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
@@ -18,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+// Test level: Internal integration: cast ballot → ballot store → ResultsService → results JSON,
+// for ties. Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Integration test of ties through the whole application: create a poll, cast ballots and
  * read {@code winning_option_id} and {@code tied_option_ids} from the results JSON.

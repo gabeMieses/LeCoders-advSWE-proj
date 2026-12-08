@@ -1,4 +1,4 @@
-package com.lecoders.poll.client;
+package com.lecoders.poll.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -24,6 +24,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+// Test level: Internal integration: POST /clients → ClientRepository → ApiKeyValidator → every
+// poll endpoint, with no pre-configured keys. Label AI-generated with Claude Code (Opus 5.5);
+// reviewed and tested by Gabriel Mieses.
 /**
  * Internal integration of client registration with every poll endpoint, using the whole
  * application with real repositories and <b>no pre-configured API keys</b>

@@ -16,6 +16,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+// Test level: Unit test of CastBallotRequest parsing; no Spring, no storage. Label AI-generated
+// with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Unit tests for {@link CastBallotRequest#parse}, grouped by input. Every test parses against
  * a three-option poll, so valid option ids are 0, 1 and 2.

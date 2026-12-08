@@ -25,6 +25,8 @@ import org.springframework.test.annotation.DirtiesContext;
  */
 // Runs against a real (in-memory H2) database since iteration 2 persistent storage;
 // converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Class test of ClientRepository (the client-registration store): register, then look
+// keys up. Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @RepositoryTest
 @Import(ClientRepository.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)

@@ -309,11 +309,12 @@ The shape is checked by `CreatePollRequest`. The value is checked against the cl
 | Short name | Class | Level | Shared setup and test doubles |
 |---|---|---|---|
 | DPC | `delete/DeletePollControllerTest` | Controller over MockMvc, repositories **mocked** with Mockito | `@BeforeEach` stubs poll 5 owned by client A with 3 ballots; `verifyNothingDeleted()` checks the mocks were never asked to delete |
-| DPF | `delete/DeletePollFlowTest` | Controller over MockMvc, **real** repositories (the success, wrong-owner and unknown-poll cases of DPC again, with the mocks replaced by real repositories) | `@BeforeEach` creates a 3-option poll owned by client A with 2 ballots |
+| DPF | `integration/DeletePollFlowTest` | Controller over MockMvc, **real** repositories (the success, wrong-owner and unknown-poll cases of DPC again, with the mocks replaced by real repositories) | `@BeforeEach` creates a 3-option poll owned by client A with 2 ballots |
+| DPI | `integration/DeletePollIntegrationTest` | Whole application, **real** repositories, nothing mocked (internal integration; `Reused` reruns every DPC scenario with the mocks replaced by real repositories) | `@BeforeEach` creates a poll owned by client A with 3 ballots; `AfterDelete` deletes it first |
 | DPP | `delete/DeletePollPartitionsTest` | Whole application, real repositories | `support/MutableClock` replaces the clock (reset in `@BeforeEach`); `@Nested` groups per input |
 | PR | `poll/PollRepositoryTest` | Unit test of `PollRepository` | New empty repository per test |
 | BR | `ballot/BallotRepositoryTest` | Unit test of `BallotRepository` | New empty repository per test |
-| RCF | `client/RegisteredClientFlowTest` | Whole application, **no pre-configured keys** | Keys come only from `POST /clients` |
+| RCF | `integration/RegisteredClientFlowTest` | Whole application, **no pre-configured keys** | Keys come only from `POST /clients` |
 
 Inputs are checked in this order, so each partition below assumes the earlier inputs are
 valid: `X-API-Key` is a known key, then `pollId` names a poll, then the key owns that poll.
@@ -364,11 +365,11 @@ an id, anything else is a 400.
 
 | Partition | Expected | Tests |
 |---|---|---|
-| Poll removed before its ballots | new ballots get 404 while ballots are cleared | DPC `deletePoll_creatorKey_deletesPollBeforeItsBallots` |
-| Later calls on the deleted poll | cast ballot, results and read all 404 | DPF `deletePoll_thenCastBallot_returns404`; RCF `fullLifecycle_worksWithRegisteredKeysAndOwnershipFollowsTheKey`; `read/ReadPollControllerTest` `PollId.deletedPoll_returns404` |
-| Other polls | untouched, with their ballots and results | PR `deleteById_leavesOtherPollsInPlace`; BR `deleteByPollId_removesOnlyThatPollsBallots`; `results/ResultsHttpTest` `deletionRemovesResultsAndPreservesOtherPolls`; `results/ResultsIntegrationTest` `deletionAndPollIsolationUseRealStorage` |
+| Poll removed before its ballots | new ballots get 404 while ballots are cleared | DPC `deletePoll_creatorKey_deletesPollBeforeItsBallots`; DPI `Reused.creatorKey_removesThePollAndAllItsBallots` (both gone) |
+| Later calls on the deleted poll | cast ballot, results and read all 404 | DPI `AfterDelete` (results for all three methods, read, cast, delete again); DPF `deletePoll_thenCastBallot_returns404`; RCF `fullLifecycle_worksWithRegisteredKeysAndOwnershipFollowsTheKey`; `read/ReadPollControllerTest` `PollId.deletedPoll_returns404` |
+| Other polls | untouched, with their ballots and results | PR `deleteById_leavesOtherPollsInPlace`; BR `deleteByPollId_removesOnlyThatPollsBallots`; `integration/ResultsHttpTest` `deletionRemovesResultsAndPreservesOtherPolls`; `integration/ResultsIntegrationTest` `deletionAndPollIsolationUseRealStorage` |
 | Voters of the deleted poll | forgotten, so the one-vote rule no longer blocks them | BR `deleteByPollId_forgetsVotersOfThatPoll` |
-| Rejected delete (401 or 404) | nothing removed | DPC `verifyNothingDeleted()` in every 401 test; DPP `ApiKey` tests read the poll afterwards |
+| Rejected delete (401 or 404) | nothing removed | DPI `Reused` 401/404/400 tests check both repositories; DPC `verifyNothingDeleted()` in every 401 test; DPP `ApiKey` tests read the poll afterwards |
 
 ### `PollRepository.deleteById` (unit)
 
@@ -395,7 +396,7 @@ an id, anything else is a 400.
 | CR | `client/ClientRepositoryTest` | Class test of `ClientRepository` | `@BeforeEach` creates a new, empty repository |
 | AKV | `client/ApiKeyValidatorTest` | Class test of `ApiKeyValidator` with a real `ClientRepository` | `@BeforeEach` creates a fresh repository and a validator with no pre-configured keys |
 | CRC | `client/ClientRegistrationControllerTest` | Controller over MockMvc, real `ClientRepository` | `register(body)` helper |
-| RCF | `client/RegisteredClientFlowTest` | Whole application, **no pre-configured keys** (internal integration with every poll endpoint) | `registerClient(name)` helper returns a fresh key |
+| RCF | `integration/RegisteredClientFlowTest` | Whole application, **no pre-configured keys** (internal integration with every poll endpoint) | `registerClient(name)` helper returns a fresh key |
 
 `POST /clients` needs no API key, so the body is the only input.
 
