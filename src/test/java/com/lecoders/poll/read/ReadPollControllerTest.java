@@ -30,6 +30,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+// Test level: Endpoint and internal integration test of GET /polls/{pollId} through the whole
+// application with real repositories, including use of its option ids with ballots and results.
+// Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Endpoint and internal integration tests for {@code GET /polls/{pollId}}, through the whole
  * application with real repositories and only the clock replaced ({@link MutableClock}).

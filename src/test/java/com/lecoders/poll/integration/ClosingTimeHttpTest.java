@@ -1,4 +1,4 @@
-package com.lecoders.poll.results;
+package com.lecoders.poll.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,6 +18,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
+// Test level: Internal integration: create, cast and results controllers → both repositories →
+// database, with the shared clock, over real HTTP: a poll closes and its results become final.
+// Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Full-stack integration test of a poll's life across its closing time, over real HTTP: create
  * with a closing time, vote while open, see the vote refused once closed, and read final

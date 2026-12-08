@@ -1,4 +1,4 @@
-package com.lecoders.poll.delete;
+package com.lecoders.poll.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,6 +24,9 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 // Full application with its own in-memory database (iteration 2 persistent storage);
 // switched from @WebMvcTest by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Internal integration: DELETE /polls/{pollId} → PollController → both real
+// repositories, then cast and delete again return 404. Label AI-generated with Claude Code (Opus
+// 5.5); reviewed and tested by Gabriel Mieses.
 @SpringBootTest
 @AutoConfigureMockMvc
 class DeletePollFlowTest {

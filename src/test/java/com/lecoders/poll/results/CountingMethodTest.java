@@ -8,6 +8,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+// Test level: Unit test of CountingMethod parsing. Label AI-generated with Claude Code (Opus 5.5);
+// reviewed and tested by Gabriel Mieses.
 /**
  * Wire-value partitions for Issue #46.
  *

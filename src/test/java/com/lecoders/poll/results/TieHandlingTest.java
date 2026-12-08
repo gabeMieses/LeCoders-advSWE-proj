@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+// Test level: Unit test of tie handling in CountingAlgorithms. Label AI-generated with Claude Code
+// (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Unit tests of how {@link CountingAlgorithms} handles ties.
  *

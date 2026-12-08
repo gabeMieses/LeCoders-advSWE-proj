@@ -1,4 +1,4 @@
-package com.lecoders.poll.results;
+package com.lecoders.poll.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -7,6 +7,10 @@ import com.lecoders.poll.Ballot;
 import com.lecoders.poll.BallotRepository;
 import com.lecoders.poll.Poll;
 import com.lecoders.poll.PollRepository;
+import com.lecoders.poll.results.CountingMethod;
+import com.lecoders.poll.results.RepositoryRankedBallotStore;
+import com.lecoders.poll.results.ResultsService;
+import com.lecoders.poll.results.ResultsTestFixtures;
 import com.lecoders.poll.support.RepositoryTest;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -26,8 +31,14 @@ import org.springframework.web.server.ResponseStatusException;
  */
 // Runs against a real (in-memory H2) database since iteration 2 persistent storage;
 // converted by Claude (Anthropic), reviewed by Aliasgar Sakarwala (as8199).
+// Test level: Internal integration: BallotRepository → RepositoryRankedBallotStore →
+// ResultsService → CountingAlgorithms on a real database; reuses the unit tests' election oracle.
+// Label AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 @RepositoryTest
 @Import({PollRepository.class, BallotRepository.class})
+// A fresh database for later classes (results/StorageAndAuthTest expects poll 1 to start
+// empty); added when this class moved to integration/ and started running before it.
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ResultsIntegrationTest {
     @Autowired
     private PollRepository polls;

@@ -14,6 +14,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+// Test level: Unit test of RegisterClientRequest parsing; no Spring, no storage. Label AI-
+// generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses.
 /**
  * Unit tests for {@link RegisterClientRequest#parse}, grouped by input: the body as a whole,
  * then {@code client_name}. Covers valid and invalid partitions and the length boundaries

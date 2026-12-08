@@ -1,4 +1,4 @@
-package com.lecoders.poll.storage;
+package com.lecoders.poll.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,6 +20,9 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+// Test level: Internal integration: the whole application → repositories → an H2 database file,
+// started twice: data survives a restart. Label AI-generated with Claude Code (Opus 5.5); reviewed
+// and tested by Gabriel Mieses.
 /**
  * Integration test of persistence across a restart: the whole application (without its web
  * server) is started, used, shut down and started again against the <b>same</b> database
