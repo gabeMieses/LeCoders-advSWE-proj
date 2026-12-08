@@ -531,17 +531,23 @@ run of the full build.
 | SpotBugs, before / after fixes | `reports/static-analysis/before/spotbugsXml.xml`, `reports/static-analysis/after/spotbugsXml.xml` | `mvn compile spotbugs:spotbugs`, then copy `target/spotbugsXml.xml` |
 | CI runs | Downloadable `ci-reports` artifact on each run in the [Actions tab](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions) | Runs automatically on every push and pull request to `main` |
 
-The latest local `mvn clean verify` run (7 December 2026) reported:
+The committed service coverage report comes from [CI run #52, attempt 2](https://github.com/gabeMieses/LeCoders-advSWE-proj/actions/runs/47981959818/attempts/2),
+which passed on 7 December 2026 for source commit
+`c9266a4021f821e3a489ef15c889a48138f073cd` using `mvn -B verify` on GitHub Actions.
 
-- **563 tests, 0 failures** and `BUILD SUCCESS`, including the 14 PostgreSQL integration tests
-  against a real PostgreSQL in Docker (none skipped)
-- **0 Checkstyle violations** across `src/main/java` and `src/test/java`
-- **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
-- **Branch coverage 217 of 218 = 99.54%**, against the 80% gate in `pom.xml`
-  (lines 425/427 = 99.53%, instructions 2090/2095 = 99.76%)
+- **339 JUnit tests, 0 failures, 0 errors, 0 skipped**, including all 14 PostgreSQL
+  integration tests against a real PostgreSQL database in Docker.
+- **0 Checkstyle violations, 0 PMD violations and 0 SpotBugs findings**.
+- **Branch coverage 217/218 = 99.54%**, above the 80% gate in `pom.xml`;
+  line coverage 425/427 = 99.53%, instruction coverage 2090/2095 = 99.76%.
+- Newman API checks also passed: 184 requests / 323 assertions in the main collection,
+  plus 4 requests / 7 assertions before restart and 6 requests / 11 assertions after restart.
+  These API assertions are reported separately from the JUnit count and JaCoCo measurement.
 
-Open `reports/jacoco/index.html` in a browser for the per-class breakdown. CI produces the
-same reports on every pull request (download `ci-reports` from the run).
+Open [reports/jacoco/index.html](reports/jacoco/index.html) locally for the complete HTML
+report. Machine-readable XML and CSV are included alongside it. See the
+[CI evidence and reproduction notes](reports/ci/coverage-run-47981959818.md) for provenance,
+artifact integrity, and release-matching requirements.
 
 ---
 
