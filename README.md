@@ -238,6 +238,69 @@ AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).
 
 ---
 
+## Cloud deployment
+
+The service runs on **Google Cloud Run**, with its data in a **Cloud SQL for PostgreSQL**
+database, so it survives restarts and redeploys.
+
+- **Service URL:** <https://poll-service-478099073947.us-east1.run.app>
+- **Google Cloud project:** `lecoders-poll-service`, region `us-east1`. Every team member and
+  the mentor have the Owner role, so any of them can redeploy or drive the demo.
+- **Database:** Cloud SQL instance `poll-db` (PostgreSQL 16, smallest tier `db-f1-micro`),
+  database and user `pollservice`.
+
+Anyone can call it, from Postman or the client, with no Google account. The service's own
+API keys still protect every poll endpoint: register with `POST /clients` first. For
+example, point the client at it with `export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app`.
+
+**Tested remotely:** the full Postman collection (184 requests, 323 assertions) passes against
+the cloud URL with `postman/cloud.postman_environment.json`, and so do both persistence
+collections, with Cloud Run switched to a new revision (a fresh container) between part 1
+and part 2:
+
+```bash
+npx newman@6 run postman/LeCoders-poll-service.postman_collection.json \
+  -e postman/cloud.postman_environment.json
+```
+
+### How it is deployed
+
+| File | What it does |
+|---|---|
+| `Dockerfile` | Builds the jar with Maven, then runs it on a Java 17 runtime image, listening on the port Cloud Run gives in `PORT` |
+| `deploy/setup-cloud.sh` | One-time setup: turns on the APIs, creates the Cloud SQL instance, database and user, stores a random password in Secret Manager, and lets Cloud Run's service account use both. Safe to re-run |
+| `deploy/deploy.sh` | Builds the image from the current checkout with Cloud Build and deploys it to Cloud Run, connected to Cloud SQL |
+| `.gcloudignore`, `.dockerignore` | Keep the upload and the image to `pom.xml`, `config/` and `src/` |
+
+To deploy or redeploy (with the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
+installed):
+
+```bash
+gcloud auth login
+gcloud config set project lecoders-poll-service
+deploy/setup-cloud.sh   # first time only; skips anything that already exists
+deploy/deploy.sh        # builds and deploys the current checkout, prints the URL
+```
+
+**Settings passed to Cloud Run** (names only; see [Database](#database)):
+
+| Variable | Value |
+|---|---|
+| `DB_URL` | `jdbc:postgresql:///pollservice?cloudSqlInstance=lecoders-poll-service:us-east1:poll-db&socketFactory=com.google.cloud.sql.postgres.SocketFactory` |
+| `DB_USER` | `pollservice` |
+| `DB_PASSWORD` | from Secret Manager secret `poll-db-password`; never in the repository or on the command line |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `5` |
+
+The app reaches Cloud SQL through Google's Cloud SQL socket factory
+(`postgres-socket-factory`), so the database needs no public allow-list. Cloud Run is capped
+at 3 instances with 5 database connections each, which keeps it within the smallest
+database tier's connection limit. It scales to zero when idle, so the first request after
+a quiet period can take about 15 seconds while a container starts.
+
+AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei (issue #38).
+
+---
+
 ## API documentation
 
 The service exposes six endpoints. Each client program instance first registers with `POST /clients` to get its own API key, then sends it in the `X-API-Key` header on every poll endpoint:
@@ -511,6 +574,10 @@ and turns one rule off; no PMD rules are copied into it.
   Mockito, AssertJ, JSONPath and MockMvc), the PostgreSQL and H2 JDBC drivers, and
   Testcontainers 1.21.4 (`spring-boot-testcontainers`, `junit-jupiter`, `postgresql`) for the
   PostgreSQL integration tests.
+- **Cloud deployment:** Google's Cloud SQL socket factory 1.28.4
+  (`com.google.cloud.sql:postgres-socket-factory`), used only when `DB_URL` names a Cloud SQL
+  instance, and the `maven:3.9-eclipse-temurin-17` and `eclipse-temurin:17-jre` Docker base
+  images that the `Dockerfile` builds on.
 - **Client:** Jackson Databind 2.19.2, JUnit 5.12.2, AssertJ 3.27.3, Mockito 5.17.0, and the
   Maven Shade plugin to build the runnable jar.
 - **Both:** Checkstyle 10.21.1, JaCoCo 0.8.13, PMD and SpotBugs, pulled in by their Maven
