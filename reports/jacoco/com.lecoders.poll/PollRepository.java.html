@@ -53,12 +53,15 @@ public class PollRepository {
     /**
      * Looks up a poll by id.
      *
+     * &lt;p&gt;Original in-memory lookup AI-generated with Claude Code (Opus 5.5); reviewed and
+     * tested by JB Diei. Database version by the storage change above.
+     *
      * @param id the poll id
      * @return the poll, or empty if no poll has that id
      */
     @Transactional(readOnly = true)
     public Optional&lt;Poll&gt; findById(long id) {
-<span class="fc" id="L61">        return polls.findById(id).map(PollEntity::toPoll);</span>
+<span class="fc" id="L64">        return polls.findById(id).map(PollEntity::toPoll);</span>
     }
 
     /**
@@ -71,11 +74,11 @@ public class PollRepository {
      */
     @Transactional
     public boolean deleteById(long id) {
-<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (!polls.existsById(id)) {</span>
-<span class="fc" id="L75">            return false;</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (!polls.existsById(id)) {</span>
+<span class="fc" id="L78">            return false;</span>
         }
-<span class="fc" id="L77">        polls.deleteById(id);</span>
-<span class="fc" id="L78">        return true;</span>
+<span class="fc" id="L80">        polls.deleteById(id);</span>
+<span class="fc" id="L81">        return true;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
