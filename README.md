@@ -491,23 +491,50 @@ same reports on every pull request (download `ci-reports` from the run).
   Ruslan Diachenko, Roman Ivanov). The only change is the `Indentation` module, set to
   4 spaces instead of 2. The attribution is repeated in the file header.
 
+- **`client/`** uses the same `config/checkstyle/checkstyle.xml` (referenced from
+  `client/pom.xml`, not copied).
+
 No other copied or vendored third-party code was found in this repository. Everything else
-under `src/` was written for this project.
+under `src/` and `client/src/` was written for this project. Iteration 2 was checked for
+copied code (issue #52): the client, the GitHub Actions workflow, the PostgreSQL
+Testcontainers tests, the multi-instance demo script, the Postman collections and the PMD and
+SpotBugs configuration were all written for this project (with AI help, see
+[AI usage](#ai-usage)), and none of them contain code from outside sources.
+`config/pmd/ruleset.xml` only refers to PMD's built-in `rulesets/java/quickstart.xml` by name
+and turns one rule off; no PMD rules are copied into it.
 
 **All libraries are fetched by Maven from Maven Central at build time and none are vendored**
-— there is no `lib/` directory and no committed `.jar` files. The dependencies are the
-Spring Boot 3.5.6 starters (`spring-boot-starter-web`, `spring-boot-starter-data-jpa` and
-`spring-boot-starter-test`, the last supplying JUnit 5, Mockito, AssertJ, JSONPath and
-MockMvc), the PostgreSQL and H2 JDBC drivers, with Checkstyle 10.21.1, JaCoCo 0.8.13, PMD and
-SpotBugs pulled in by their Maven plugins.
+— there is no `lib/` directory and no committed `.jar` files. The dependencies are:
+
+- **Service:** the Spring Boot 3.5.6 starters (`spring-boot-starter-web`,
+  `spring-boot-starter-data-jpa` and `spring-boot-starter-test`, the last supplying JUnit 5,
+  Mockito, AssertJ, JSONPath and MockMvc), the PostgreSQL and H2 JDBC drivers, and
+  Testcontainers 1.21.4 (`spring-boot-testcontainers`, `junit-jupiter`, `postgresql`) for the
+  PostgreSQL integration tests.
+- **Client:** Jackson Databind 2.19.2, JUnit 5.12.2, AssertJ 3.27.3, Mockito 5.17.0, and the
+  Maven Shade plugin to build the runnable jar.
+- **Both:** Checkstyle 10.21.1, JaCoCo 0.8.13, PMD and SpotBugs, pulled in by their Maven
+  plugins.
+
+**Tools downloaded only while testing or in CI**, also not committed:
+
+- the `postgres:16-alpine` Docker image, started by Testcontainers;
+- the official GitHub Actions `actions/checkout`, `actions/setup-java`, `actions/setup-node`
+  and `actions/upload-artifact` (all `v4`), used by `.github/workflows/CI.yml`;
+- Newman 6, the Postman command-line runner, run with `npx` in CI.
 
 ---
 
 ## Project management
 
-- **Tracking tool:** GitHub Issues, used instead of the Jira named in the proposal. Each task
-  is an issue assigned to its owner and labelled by type (`endpoint`, `testing`, `tooling`,
-  `docs`) and iteration (`iteration-1`); there is no separate project board.
+- **Tracking tool:** GitHub Issues and a GitHub Projects board, used instead of the Jira named
+  in the proposal. Each task is an issue assigned to its owner and labelled by type
+  (`endpoint`, `testing`, `tooling`, `docs`, `client`, `cloud`, `bug`) and iteration
+  (`iteration-1`, `iteration-2`).
+- **Project board:** [Ticket Tracker](https://github.com/users/gabeMieses/projects/1), with
+  every iteration 2 issue (#30 to #54) in a Backlog, Ready, In progress, In review or Done
+  column, updated as work moved through pull requests. The board is private to the team;
+  the course reviewers have read access to it.
 - **Issues:** <https://github.com/gabeMieses/LeCoders-advSWE-proj/issues>
 - **Pull requests:** <https://github.com/gabeMieses/LeCoders-advSWE-proj/pulls>
 
@@ -515,6 +542,12 @@ Iteration 1 was tracked as one issue per endpoint, each delivered in its own bra
 request and reviewed by another team member before merging: issue #3 create poll (PRs #16,
 #17), issue #5 delete poll (PR #18), issue #6 results and counting (PRs #19, #21), plus the
 cast-ballot and build-tooling branches.
+
+Iteration 2 was planned as issues #30 to #54, one per rubric item (static analysis, CI,
+persistent storage, client registration, client program, cloud deployment, each testing
+area, documentation and the release tag), all on the project board. Each issue was delivered
+in its own branch and pull request, closed by that pull request's "Closes #N" line, and
+reviewed by another team member before merging.
 
 ---
 
