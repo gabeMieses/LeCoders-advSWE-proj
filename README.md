@@ -278,6 +278,39 @@ connecting to the cloud deployment, running several instances, and the client's 
 
 ---
 
+## Multiple client instances
+
+Any number of instances of the client program can use the service at the same time, on the
+same machine or on different machines. The service treats them all the same way: it never
+looks at which machine a request comes from, only at the API key in it.
+
+- **Each instance has its own key.** An instance calls `POST /clients` once and gets a new
+  random API key (a UUID), stored uniquely in the `clients` table. Two instances registered
+  with the same `client_name` still get different keys and different `client_id`s. The client
+  program keeps each instance's key in its own file (`~/.poll-client/<instance>.properties`)
+  and sends it as `X-API-Key` on every poll request, so the key identifies the instance.
+- **Polls record the instance that created them.** `polls.api_key` holds the creator's key.
+  `GET /polls/{pollId}` reports `is_owner` by comparing it with the caller's key, and
+  `DELETE /polls/{pollId}` is refused with `401` for every other key. Any registered
+  instance can read a poll, vote on it and count it.
+- **Ballots record the instance that submitted them.** `ballots.api_key` holds the
+  submitting instance's key, so it is known which instance cast each ballot.
+- **Voters are separate from instances.** `voter_id` identifies the person voting. One
+  instance can submit ballots for many voters, and a database unique constraint on
+  (`poll_id`, `voter_id`) allows one ballot per voter per poll, whichever instance submits
+  it and however many requests arrive at once.
+
+How this is tested:
+
+| What | Where |
+|---|---|
+| Two instances with the same name get different ids and keys; 500 concurrent registrations all get unique keys | `ClientRepositoryTest` |
+| Instances of the same program are told apart, only the creator deletes, ballots record the submitting instance, never-issued keys are rejected | `RegisteredClientFlowTest` |
+| 20 simultaneous votes by the same voter store exactly one ballot, in memory and on PostgreSQL | `BallotRepositoryTest`, `PostgresStorageTest` |
+| Three client instances, each with its own key folder, cast 600 ballots in parallel through the client program and see identical results; only the creator deletes | [docs/multi-instance-demo/](docs/multi-instance-demo/README.md): a repeatable script, its recorded output, and the steps and log for the three-laptop run against the cloud |
+
+---
+
 ## Testing
 
 ### Unit and integration tests
