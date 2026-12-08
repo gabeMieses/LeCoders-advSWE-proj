@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "7c1f0e2a-9b4d-4a1e-8f3c-2d5e6a7b8c90",
     "name": "LeCoders poll-service",
-    "description": "AI-generated (Cursor Agent, Claude Opus 5); reviewed by Aliasgar Sakarwala.\n\nAPI tests for the LeCoders poll-service. One folder per endpoint, each covering the success path and every misuse case documented in docs/API.md. Folder 6 covers reading a poll (folder 6: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala). Folder 5 covers poll closing times (folder 5: AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).\n\nFolder 0 registers two client instances with POST /clients and stores their API keys in the apiKey and otherApiKey collection variables; no keys come from the environment (folder 0: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala).\n\nRun top to bottom against a freshly started server (`mvn spring-boot:run`): the create-poll folder stores every poll_id it needs in collection variables, and later folders depend on those values and on the ballots cast earlier, so requests must not be reordered or run individually.\n\nUse the postman/local.postman_environment.json environment (it only sets baseUrl), or set baseUrl yourself. apiKey and otherApiKey are filled in by folder 0, so the collection works against any running instance of the service, including the cloud deployment.",
+    "description": "AI-generated (Cursor Agent, Claude Opus 5); reviewed by Aliasgar Sakarwala.\n\nAPI tests for the LeCoders poll-service. One folder per endpoint, each covering the success path and every misuse case documented in docs/API.md. Folder 6 covers reading a poll (folder 6: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala). Folder 5 covers poll closing times (folder 5: AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).\n\nFolder 0 registers two client instances with POST /clients and stores their API keys in the apiKey and otherApiKey collection variables; no keys come from the environment (folder 0: AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala).\n\nRun top to bottom against a freshly started server (`mvn spring-boot:run`): the create-poll folder stores every poll_id it needs in collection variables, and later folders depend on those values and on the ballots cast earlier, so requests must not be reordered or run individually.\n\nUse the postman/local.postman_environment.json environment (it only sets baseUrl), or set baseUrl yourself. apiKey and otherApiKey are filled in by folder 0, so the collection works against any running instance of the service, including the cloud deployment.\n\nThe requests after the original ones in folders 1, 2 and 4 add the remaining partitions and boundaries of each input, and folder 7 covers multiple clients (issue #47; see docs/api-test-partitions.md). AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -72,6 +72,31 @@
       "key": "readClosingPollId",
       "value": "",
       "description": "Folder 6's poll that closes in 2030"
+    },
+    {
+      "key": "trimmedPollId",
+      "value": "",
+      "description": "Folder 1's poll created with padded text"
+    },
+    {
+      "key": "partitionPollId",
+      "value": "",
+      "description": "Folder 2's 3-option poll for the ballot partitions"
+    },
+    {
+      "key": "noBallotPollId",
+      "value": "",
+      "description": "Folder 4's poll that is deleted with no ballots"
+    },
+    {
+      "key": "sharedPollId",
+      "value": "",
+      "description": "Folder 7's poll owned by client A"
+    },
+    {
+      "key": "bPollId",
+      "value": "",
+      "description": "Folder 7's poll owned by client B"
     }
   ],
   "item": [
@@ -1409,6 +1434,987 @@
             "url": "{{baseUrl}}/polls",
             "description": "There is no endpoint that lists polls."
           }
+        },
+        {
+          "name": "400 options empty (0 entries)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: options must contain between 2 and 50 entries, got 0\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"options must contain between 2 and 50 entries, got 0\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Lower boundary of the option count: below the minimum of 2.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 options at the upper boundary (50 entries)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"50 option ids\", () => pm.expect(pm.response.json().option_ids.length).to.eql(50));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Largest accepted option count.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"Option 0\", \"Option 1\", \"Option 2\", \"Option 3\", \"Option 4\", \"Option 5\", \"Option 6\", \"Option 7\", \"Option 8\", \"Option 9\", \"Option 10\", \"Option 11\", \"Option 12\", \"Option 13\", \"Option 14\", \"Option 15\", \"Option 16\", \"Option 17\", \"Option 18\", \"Option 19\", \"Option 20\", \"Option 21\", \"Option 22\", \"Option 23\", \"Option 24\", \"Option 25\", \"Option 26\", \"Option 27\", \"Option 28\", \"Option 29\", \"Option 30\", \"Option 31\", \"Option 32\", \"Option 33\", \"Option 34\", \"Option 35\", \"Option 36\", \"Option 37\", \"Option 38\", \"Option 39\", \"Option 40\", \"Option 41\", \"Option 42\", \"Option 43\", \"Option 44\", \"Option 45\", \"Option 46\", \"Option 47\", \"Option 48\", \"Option 49\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 options just above the upper boundary (51 entries)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: options must contain between 2 and 50 entries, got 51\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"options must contain between 2 and 50 entries, got 51\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "One over the maximum.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"Option 0\", \"Option 1\", \"Option 2\", \"Option 3\", \"Option 4\", \"Option 5\", \"Option 6\", \"Option 7\", \"Option 8\", \"Option 9\", \"Option 10\", \"Option 11\", \"Option 12\", \"Option 13\", \"Option 14\", \"Option 15\", \"Option 16\", \"Option 17\", \"Option 18\", \"Option 19\", \"Option 20\", \"Option 21\", \"Option 22\", \"Option 23\", \"Option 24\", \"Option 25\", \"Option 26\", \"Option 27\", \"Option 28\", \"Option 29\", \"Option 30\", \"Option 31\", \"Option 32\", \"Option 33\", \"Option 34\", \"Option 35\", \"Option 36\", \"Option 37\", \"Option 38\", \"Option 39\", \"Option 40\", \"Option 41\", \"Option 42\", \"Option 43\", \"Option 44\", \"Option 45\", \"Option 46\", \"Option 47\", \"Option 48\", \"Option 49\", \"Option 50\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 options is not an array",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: options must be an array of strings\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"options must be an array of strings\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "A comma-separated string is not a list.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": \"A, B\", \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 option that is a number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option at position 0 must be a string\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option at position 0 must be a string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Numbers are not turned into text.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [1, 2], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 null option names its position",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option at position 1 must be a string\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option at position 1 must be a string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "The message says which entry is wrong.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", null], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 option of 100 characters (upper boundary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Longest accepted option text.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 option of 101 characters",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option at position 1 must be at most 100 characters\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option at position 1 must be at most 100 characters\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "One over the maximum.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 options differing only by case",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option 'tacos' is listed more than once\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option 'tacos' is listed more than once\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Duplicates are compared without regard to case.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"Tacos\", \"tacos\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 options differing only by padding",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option 'Tacos' is listed more than once\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option 'Tacos' is listed more than once\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Duplicates are compared after trimming.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"Tacos\", \"Tacos \"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 padded question and options -> trimmedPollId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves poll_id as trimmedPollId\", () => {",
+                  "    pm.collectionVariables.set(\"trimmedPollId\", pm.response.json().poll_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Surrounding whitespace is accepted and removed before storing.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"  Next map? \", \"options\": [\" Dust\", \"Nuke  \"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "200 read back: question and options were stored trimmed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"stored without padding\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.question).to.eql(\"Next map?\");",
+                  "    pm.expect(body.options.map(o => o.text)).to.eql([\"Dust\", \"Nuke\"]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{trimmedPollId}}",
+            "description": "Reads the poll above to check what was saved."
+          }
+        },
+        {
+          "name": "400 question that is a number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: question must be a string\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"question must be a string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Numbers are not turned into text.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": 123, \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 blank question",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: question is required\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"question is required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Whitespace only counts as missing.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"   \", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 question of 1 character (lower boundary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Shortest accepted question.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 question of 500 characters (upper boundary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Longest accepted question.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 question of 501 characters",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: question must be at most 500 characters\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"question must be at most 500 characters\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "One over the maximum.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 counting_method in the wrong case",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: counting_method must be one of [plurality, ranked_choice, borda]\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"counting_method must be one of [plurality, ranked_choice, borda]\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Method names are case-sensitive; the message lists the supported ones.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"B\"], \"counting_method\": \"Plurality\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 counting_method that is a number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: counting_method must be one of [plurality, ranked_choice, borda]\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"counting_method must be one of [plurality, ranked_choice, borda]\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Not a string, so not a supported method.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"B\"], \"counting_method\": 7}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 camelCase field name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: unknown field 'countingMethod'; expected only question, options, counting_method and closing_time\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown field 'countingMethod'; expected only question, options, counting_method and closing_time\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "A misspelled field is rejected and named, not ignored.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"B\"], \"countingMethod\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 body is a JSON array",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: request body must be a JSON object with question, options and counting_method\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"request body must be a JSON object with question, options and counting_method\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Valid JSON, but not an object.",
+            "body": {
+              "mode": "raw",
+              "raw": "[1]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 empty body",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: request body is missing or is not valid JSON\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"request body is missing or is not valid JSON\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "No body at all; the message does not expose Java class names.",
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 closing_time that is a number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"closing_time must be an ISO-8601 timestamp with a time zone, such as 2026-12-10T18:00:00Z\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Only strings can be timestamps.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\", \"closing_time\": 5}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 closing_time null means the poll never closes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"closing_time is null\", () => pm.expect(pm.response.json().closing_time).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "An explicit null is the same as leaving the field out.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Q?\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\", \"closing_time\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -2442,6 +3448,1051 @@
             "url": "{{baseUrl}}/polls/{{misusePollId}}/ballots",
             "description": "Individual ballots cannot be withdrawn."
           }
+        },
+        {
+          "name": "201 create 3-option poll for ballot partitions -> partitionPollId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves poll_id as partitionPollId\", () => {",
+                  "    pm.collectionVariables.set(\"partitionPollId\", pm.response.json().poll_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "A separate poll, so folder 3's counts on the other polls do not change.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Ballot partitions\", \"options\": [\"Red\", \"Green\", \"Blue\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 lowest option id (0)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Lower boundary of the option ids.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-low\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 highest option id (2 on a 3-option poll)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Upper boundary: n - 1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-high\", \"ranked_option_ids\": [2]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 option id just above the highest (3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: unknown option id 3\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown option id 3\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "First id past the end of the options.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [3]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 full ranking of every option",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Longest valid ranking: every option once.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-full\", \"ranked_option_ids\": [2, 0, 1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 ranking longer than the option count",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: unknown option id 3\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown option id 3\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Four entries on a three-option poll.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [0, 1, 2, 3]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 fractional option id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option id 1.5 must be a whole number\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option id 1.5 must be a whole number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Fractions are not rounded.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [1.5]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 option id as a string",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: option id '1' must be a whole number\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"option id \\\"1\\\" must be a whole number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Strings are not turned into numbers.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [\"1\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 null option id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: unknown option id null\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown option id null\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Null is not an option.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [null]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 option id too large for an int",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: unknown option id 99999999999\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown option id 99999999999\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Reported as unknown, not as a server error.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [99999999999]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 ranked_option_ids is not an array",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: ranked_option_ids must be an array of option ids\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"ranked_option_ids must be an array of option ids\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "A single string is not a list.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": \"0\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 ranked_option_ids is null",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: ranked_option_ids must contain at least one option\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"ranked_option_ids must contain at least one option\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Same as an empty ranking.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 blank voter_id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: voter_id is required\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"voter_id is required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Whitespace only counts as missing.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"   \", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 voter_id that is a number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: voter_id must be a string\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"voter_id must be a string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Numbers are not turned into text.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": 42, \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 voter_id of 100 characters (upper boundary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Longest accepted voter id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 voter_id of 101 characters",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: voter_id must be at most 100 characters\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"voter_id must be at most 100 characters\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "One over the maximum.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 padded voter_id of a voter who already voted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: voter p-low has already voted on this poll\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"voter p-low has already voted on this poll\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Padding is trimmed, so this is the same voter as p-low.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"  p-low \", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 voter_id in a different case is a different voter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Voter ids are case-sensitive.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"P-LOW\", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 voter who voted on another poll may vote here",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "alice voted on mainPoll in this folder; the one-vote rule is per poll.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"alice\", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 camelCase field name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: unknown field 'voterId'; expected only voter_id and ranked_option_ids\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown field 'voterId'; expected only voter_id and ranked_option_ids\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "A misspelled field is rejected and named, not ignored.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voterId\": \"p-x\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 body is a JSON array",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: request body must be a JSON object with voter_id and ranked_option_ids\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"request body must be a JSON object with voter_id and ranked_option_ids\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Valid JSON, but not an object.",
+            "body": {
+              "mode": "raw",
+              "raw": "[0]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 empty body",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: request body is missing or is not valid JSON\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"request body is missing or is not valid JSON\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "No body at all; the message does not expose Java class names.",
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "401 unknown API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "not-a-real-key"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "A key that was never issued.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "401 blank API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "   "
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/ballots",
+            "description": "Whitespace only counts as missing.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "404 poll id 0 (ids start at 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));",
+                  "",
+                  "pm.test(\"message: unknown poll_id 0\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"unknown poll_id 0\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/0/ballots",
+            "description": "Just below the first poll id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"p-x\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "200 results count only the accepted ballots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"6 ballots: every 201 above, none of the 400s\", () => pm.expect(pm.response.json().total_ballots).to.eql(6));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{partitionPollId}}/results?counting_method=plurality",
+            "description": "p-low, p-high, p-full, the 100-character voter, P-LOW and alice; none of the rejected ballots."
+          }
         }
       ]
     },
@@ -3279,6 +5330,284 @@
               }
             ],
             "url": "{{baseUrl}}/polls/{{mainPollId}}/results?counting_method=plurality"
+          }
+        },
+        {
+          "name": "201 create a poll with no ballots -> noBallotPollId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves poll_id as noBallotPollId\", () => {",
+                  "    pm.collectionVariables.set(\"noBallotPollId\", pm.response.json().poll_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Owned by apiKey.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Delete partitions\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "401 owner's key in a different case",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"upperApiKey\", pm.collectionVariables.get(\"apiKey\").toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{upperApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{noBallotPollId}}",
+            "description": "Keys are compared exactly."
+          }
+        },
+        {
+          "name": "401 unknown key on an unknown poll (key checked first)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "not-a-real-key"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{unknownPollId}}",
+            "description": "Does not reveal whether the poll exists."
+          }
+        },
+        {
+          "name": "404 poll id 0",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/0",
+            "description": "Just below the first poll id."
+          }
+        },
+        {
+          "name": "404 negative poll id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/-1",
+            "description": "Parses as a number but names no poll."
+          }
+        },
+        {
+          "name": "404 largest long",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/9223372036854775807",
+            "description": "Upper boundary of the id type."
+          }
+        },
+        {
+          "name": "400 just above the largest long",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/9223372036854775808",
+            "description": "Does not fit in a long."
+          }
+        },
+        {
+          "name": "400 fractional poll id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/1.5",
+            "description": "Ids are whole numbers."
+          }
+        },
+        {
+          "name": "200 delete a poll with no ballots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"ballots_deleted is 0\", () => pm.expect(pm.response.json().ballots_deleted).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{noBallotPollId}}",
+            "description": "Lower boundary of the ballot count."
+          }
+        },
+        {
+          "name": "404 read the deleted poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{noBallotPollId}}",
+            "description": "The poll is gone for every endpoint."
           }
         }
       ]
@@ -4187,6 +6516,405 @@
             ],
             "url": "{{baseUrl}}/polls/{{readClosingPollId}}",
             "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Multiple clients (apiKey = client A, otherApiKey = client B)",
+      "description": "Two registered client instances sharing one service: B can vote on and read A's poll but cannot delete it, and each client owns only the polls it created. AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.",
+      "item": [
+        {
+          "name": "201 A creates a poll -> sharedPollId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves poll_id as sharedPollId\", () => {",
+                  "    pm.collectionVariables.set(\"sharedPollId\", pm.response.json().poll_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Client A owns it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Shared poll\", \"options\": [\"Yes\", \"No\"], \"counting_method\": \"plurality\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 A's voter votes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}/ballots",
+            "description": "Through client A.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"voter-from-a\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "201 B's voter votes on A's poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}/ballots",
+            "description": "Any registered client may cast ballots on any poll.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"voter-from-b\", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 the same voter through B after voting through A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: voter voter-from-a has already voted on this poll\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"voter voter-from-a has already voted on this poll\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}/ballots",
+            "description": "The one-vote rule is per poll, not per client.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"voter-from-a\", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "200 B reads A's poll and is not the owner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"is_owner is false\", () => pm.expect(pm.response.json().is_owner).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}",
+            "description": "Read access is shared."
+          }
+        },
+        {
+          "name": "200 B reads A's results, including both clients' ballots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"both ballots counted\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.total_ballots).to.eql(2);",
+                  "    pm.expect(body.counts).to.eql({\"0\": 1, \"1\": 1});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}/results?counting_method=plurality",
+            "description": "Results are the same whichever client asks."
+          }
+        },
+        {
+          "name": "401 B cannot delete A's poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));",
+                  "",
+                  "pm.test(\"message: only the client program that created the poll may delete it\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"only the client program that created the poll may delete it\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}",
+            "description": "Only the creating key may delete."
+          }
+        },
+        {
+          "name": "200 A still sees its poll, as the owner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"is_owner is true\", () => pm.expect(pm.response.json().is_owner).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}",
+            "description": "B's refused delete changed nothing."
+          }
+        },
+        {
+          "name": "201 B creates its own poll -> bPollId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves poll_id as bPollId\", () => {",
+                  "    pm.collectionVariables.set(\"bPollId\", pm.response.json().poll_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/polls",
+            "description": "Client B owns this one.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"B's poll\", \"options\": [\"A\", \"B\"], \"counting_method\": \"borda\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "401 A cannot delete B's poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{bPollId}}",
+            "description": "Ownership works the same in both directions."
+          }
+        },
+        {
+          "name": "200 B deletes its own poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{otherApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{bPollId}}",
+            "description": "The creating key may delete."
+          }
+        },
+        {
+          "name": "200 A deletes its poll with both clients' ballots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"both ballots removed\", () => pm.expect(pm.response.json().ballots_deleted).to.eql(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/polls/{{sharedPollId}}",
+            "description": "Deleting removes every client's ballots on the poll."
           }
         }
       ]

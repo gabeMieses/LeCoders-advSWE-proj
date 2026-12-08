@@ -4,7 +4,8 @@
 #                     integration tests against PostgreSQL in Docker via Testcontainers), JaCoCo
 #                     branch-coverage gate, Checkstyle, PMD and SpotBugs (any failure fails the
 #                     build), then a check that the PostgreSQL tests really ran
-#   2. start the service and run the Postman API tests with Newman
+#   2. start the service and run the Postman API tests with Newman, then the persistence
+#      API tests across a restart of the service
 #   3. upload every report as a downloadable workflow artifact
 # A second job ("client") builds and tests the election simulator client in client/.
 #
@@ -81,6 +82,43 @@ jobs:
             --reporter-json-export target/newman/newman-report.json \
             --reporter-junit-export target/newman/newman-junit.xml
 
+      # Persistence: write data, restart the service on the same database file, then check
+      # the data, keys and one-vote rule are all still there. Part 1 exports the ids and key
+      # it saved; part 2 reads them back. See docs/api-test-partitions.md.
+      # AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.
+      - name: API tests across a service restart (persistence)
+        run: |
+          JAR=$(ls target/*.jar | head -n 1)
+          export DB_URL="jdbc:h2:file:$PWD/target/persistence-db/pollservice"
+          stop_service() {
+            pkill -f "java -jar $JAR" || true
+            while curl -s -o /dev/null http://localhost:8080/; do sleep 1; done
+          }
+          start_service() {
+            nohup java -jar "$JAR" >> service-persistence.log 2>&1 &
+            for i in $(seq 1 30); do
+              curl -s -o /dev/null http://localhost:8080/ && return 0
+              sleep 2
+            done
+            echo "Service did not start"; cat service-persistence.log; exit 1
+          }
+          stop_service
+          start_service
+          npx --yes newman@6 run postman/persistence-1-write.postman_collection.json \
+            -e postman/local.postman_environment.json \
+            --export-environment target/newman/persistence-env.json \
+            --reporters cli,json,junit \
+            --reporter-json-export target/newman/persistence-1-report.json \
+            --reporter-junit-export target/newman/persistence-1-junit.xml
+          stop_service
+          start_service
+          npx --yes newman@6 run postman/persistence-2-read-after-restart.postman_collection.json \
+            -e target/newman/persistence-env.json \
+            --reporters cli,json,junit \
+            --reporter-json-export target/newman/persistence-2-report.json \
+            --reporter-junit-export target/newman/persistence-2-junit.xml
+          stop_service
+
       - name: Write a run summary
         if: always()
         run: |
@@ -107,6 +145,7 @@ jobs:
             target/spotbugsXml.xml
             target/newman/
             service.log
+            service-persistence.log
           if-no-files-found: warn
   # The election simulator client (client/) is a separate Maven project, so it builds in its
   # own job: compile, unit tests, 80% branch-coverage gate, Checkstyle, PMD and SpotBugs.

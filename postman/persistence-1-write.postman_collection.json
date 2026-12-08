@@ -1,0 +1,169 @@
+{
+  "info": {
+    "name": "LeCoders poll-service - persistence part 1 (write)",
+    "description": "Run against a service backed by a database file, then restart the service and run part 2 with the environment this run exports (newman --export-environment). Saves the client key and poll id in the environment, not in collection variables, so they carry over. AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "201 register a client -> persistApiKey",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+              "",
+              "pm.test(\"saves api_key as persistApiKey\", () => {",
+              "    pm.environment.set(\"persistApiKey\", pm.response.json().api_key);",
+              "});",
+              "",
+              "pm.test(\"saves client_id as persistClientId\", () => {",
+              "    pm.environment.set(\"persistClientId\", pm.response.json().client_id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/clients",
+        "description": "This key must still work after the restart.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"client_name\": \"Persistence check\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "201 create a poll -> persistPollId",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+              "",
+              "pm.test(\"saves poll_id as persistPollId\", () => {",
+              "    pm.environment.set(\"persistPollId\", pm.response.json().poll_id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/polls",
+        "description": "Includes a closing time, so that field is checked after the restart too.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"question\": \"Does data survive a restart?\", \"options\": [\"Yes\", \"No\"], \"counting_method\": \"plurality\", \"closing_time\": \"2099-01-01T00:00:00Z\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "201 first ballot",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}/ballots",
+        "description": "Counted later.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [0]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "201 second ballot",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}/ballots",
+        "description": "Counted later.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"voter_id\": \"before-restart-2\", \"ranked_option_ids\": [0, 1]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
