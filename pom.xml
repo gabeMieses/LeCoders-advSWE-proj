@@ -59,6 +59,16 @@
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Cloud deployment (issue #38): lets the PostgreSQL driver reach Cloud SQL from Cloud
+             Run through Google's connector, with no public database IP or allow-list. Only used
+             when DB_URL names a cloudSqlInstance; local runs and tests are unchanged.
+             AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei. -->
+        <dependency>
+            <groupId>com.google.cloud.sql</groupId>
+            <artifactId>postgres-socket-factory</artifactId>
+            <version>1.28.4</version>
+            <scope>runtime</scope>
+        </dependency>
 
         <!-- Testing: brings in JUnit 5, Mockito, AssertJ and MockMvc.
              AI-generated with Cursor Agent (Claude Opus 5); reviewed and tested by Aliasgar Sakarwala. -->

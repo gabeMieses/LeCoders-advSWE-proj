@@ -1,0 +1,10 @@
+# Files not uploaded to Cloud Build by deploy/deploy.sh (gcloud run deploy --source).
+# The Dockerfile only needs pom.xml, config/ and src/.
+.git
+.github
+.vscode
+target/
+client/
+docs/
+postman/
+reports/
