@@ -1,0 +1,43 @@
+Script started on 2026-12-08 03:13:10+00:00 [TERM="tmux-256color" TTY="/dev/pts/2" COLUMNS="215" LINES="35"]
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ export POLL_SERVICE_URL=https://poll-service-478099073947.us-east1.run.app
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ alias poll-client="java -jar $PWD/target/poll-client.jar"
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client register
+Registered instance 'default' as client 13 (Election Simulator) with https://poll-service-478099073947.us-east1.run.app
+API key saved to /home/jkd2146/.poll-client/default.properties
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client show 26
+Poll 26: Where should the team offsite be?
+  0  Beach
+  1  Mountains
+  2  City
+  3  Lake
+Counting method: ranked_choice, closes: never, status: open
+Another instance created this poll; only it may delete it.
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client simulate P 200 --seed 22 --voter-prefix shell-
+Error: poll id must be a whole number: P
+Run 'poll-client help' to see every command.
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client simulate 26 200 --seed 22 --voter-prefix shell-
+Simulating 200 voter(s) on poll 26 (seed 22, voter ids shell-1..shell-200)
+  Beach (0)                    popularity 3.93
+  Mountains (1)                popularity 4.47
+  City (2)                     popularity 3.61
+  Lake (3)                     popularity 3.39
+Cast 200 ballot(s): 200 accepted, 0 rejected.
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client vote 26 laptop-1 0
+Error 400: voter laptop-1 has already voted on this poll
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client compare 26
+Poll 26: Where should the team offsite be?
+400 ballot(s), voting still open
+  METHOD          WINNER                         SCORES
+  plurality       City (2)                       Beach (0) 109, Mountains (1) 106, City (2) 115, Lake (3) 70
+  ranked_choice   City (2)                       Mountains (1) 196, City (2) 204 (after 3 rounds)
+  borda           Beach (0)                      Beach (0) 672, Mountains (1) 650, City (2) 640, Lake (3) 438
+The counting method changes the outcome.
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client delete 26
+Error 401: only the client program that created the poll may delete it
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ poll-client show 26
+Error 404: unknown poll_id 26
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$
+jkd2146@cloudshell:~/LeCoders-advSWE-proj/client (lecoders-poll-service)$ exit
+exit
+Script done on 2026-12-08 03:23:39+00:00 [COMMAND_EXIT_CODE="1"]
+
