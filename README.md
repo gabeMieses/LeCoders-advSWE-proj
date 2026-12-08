@@ -12,7 +12,7 @@ instance of the service, and an in-memory H2 database by default for local runs 
 (see [Database](#database)).
 
 - **Repository:** <https://github.com/gabeMieses/LeCoders-advSWE-proj>
-- **Iteration:** 1 (Advanced Software Engineering)
+- **Iteration:** 2 (Advanced Software Engineering)
 
 ---
 
@@ -23,10 +23,10 @@ Roles below are taken from the git history and the per-task AI usage docs in
 
 | Member | GitHub | Built |
 |---|---|---|
-| Gabriel Mieses (gm3132) | [@gabeMieses](https://github.com/gabeMieses) | Project skeleton; `POST /polls` (create poll) and its validation, `Poll`, `PollRepository.save`, create-poll and repository tests (issue #3, PRs #16 and #17); **iteration 2:** poll closing times (`closing_time` on create, ballots refused after it, `closing_time`/`closed` in results, the injectable `Clock` and `MutableClock` test double, closing-time tests, Postman folder 5 and docs; PR #59) |
+| Gabriel Mieses (gm3132) | [@gabeMieses](https://github.com/gabeMieses) | Project skeleton; `POST /polls` (create poll) and its validation, `Poll`, `PollRepository.save`, create-poll and repository tests (issue #3, PRs #16 and #17); **iteration 2:** poll closing times (`closing_time` on create, ballots refused after it, `closing_time`/`closed` in results, the injectable `Clock` and `MutableClock` test double, closing-time tests, Postman folder 5 and docs; PR #59), tie reporting in results (`tied_option_ids`; PR #62), the PostgreSQL integration tests with Testcontainers (issue #49, PR #68), and the class and internal integration tests (issue #48, PR #72) |
 | Jean-Brandon "JB" Diei (jed2221) | [@jbdiei](https://github.com/jbdiei) | `POST /polls/{pollId}/ballots` (cast ballot), `Ballot`, `BallotRepository.saveIfFirstVote`, the shared `MockApiKeys` test helper and cast-ballot tests; **iteration 2:** strict cast-ballot body validation in `CastBallotRequest` with cleaned-up error messages and its partition tests (PR #29), the SpotBugs fix for `CastBallotRequest` (PR #58), cast-ballot partition tests and `docs/test-partitions.md` (issue #44, PR #63), strict create-poll validation in `CreatePollRequest` with create/read poll partition tests (issue #43, PR #64), and the expanded Postman tests: every partition over HTTP, multiple clients, persistence across a restart in CI, and `docs/api-test-partitions.md` (issue #47, PR #70), the iteration 2 third-party disclosure and project board section (issue #52, PR #73), and the cloud deployment to Cloud Run with Cloud SQL: `Dockerfile`, `deploy/` scripts and the Cloud deployment section (issue #38, PR #75) |
-| Haoran Guo (hg2816) | [@lek1ma](https://github.com/lek1ma) | `GET /polls/{pollId}/results`, the three counting algorithms, `CountingMethod`, `CountResult`, `RankedBallotStore`, the shared `ApiKeyValidator`, and the results/storage/HTTP tests (issue #6, PRs #19 and #21); **iteration 2:** results partition and boundary tests (`CountingMethodTest`, `ResultsControllerPartitionsTest`, extended `CountingAlgorithmsTest`/`ResultsServiceTest`), results internal integration tests (`ResultsIntegrationTest`) and shared `ResultsTestFixtures` (PR #57) |
-| Jason Dixon (jkd2146) | [@jkd2146](https://github.com/jkd2146) | `DELETE /polls/{pollId}`, `PollRepository.deleteById`, `BallotRepository.deleteByPollId`, the unknown-API-key check on cast ballot, and the delete tests (issue #5, PR #18) |
+| Haoran Guo (hg2816) | [@lek1ma](https://github.com/lek1ma) | `GET /polls/{pollId}/results`, the three counting algorithms, `CountingMethod`, `CountResult`, `RankedBallotStore`, the shared `ApiKeyValidator`, and the results/storage/HTTP tests (issue #6, PRs #19 and #21); **iteration 2:** results partition and boundary tests (`CountingMethodTest`, `ResultsControllerPartitionsTest`, extended `CountingAlgorithmsTest`/`ResultsServiceTest`), results internal integration tests (`ResultsIntegrationTest`) and shared `ResultsTestFixtures` (PR #57), and the results and counting sections of `docs/test-partitions.md` (PR #74) |
+| Jason Dixon (jkd2146) | [@jkd2146](https://github.com/jkd2146) | `DELETE /polls/{pollId}`, `PollRepository.deleteById`, `BallotRepository.deleteByPollId`, the unknown-API-key check on cast ballot, and the delete tests (issue #5, PR #18); **iteration 2:** the client program in `client/` (an election simulator, with its own tests and the `client` CI job; issues #39 and #41, PR #67), `docs/E2E-CHECKLIST.md` and its recorded run against the cloud service (issue #42, PRs #67 and #78), and the Multiple client instances section with the multi-instance demo and its two-machine cloud run (issue #40, PRs #69 and #78) |
 | Aliasgar Sakarwala (as8199) | [@AliasgarSakarwala](https://github.com/AliasgarSakarwala) | Build tooling: Checkstyle and JaCoCo wiring in `pom.xml`, `config/checkstyle/checkstyle.xml`, the Spring Boot test dependency; the Postman API test collection, this README and `docs/API.md`; **iteration 2:** PMD and SpotBugs with before/after reports and fixes (PR #55), GitHub Actions CI (PR #56), the iteration 2 issue list, client registration with per-client API keys (`POST /clients`, PR #60), reading a poll (`GET /polls/{pollId}`, PR #61), persistent storage with Spring Data JPA (H2 locally, PostgreSQL in the cloud, PR #66), the delete-poll and client-registration test partitions (PR #65), and the static analysis, CI and other README documentation |
 
 ---
@@ -38,14 +38,14 @@ Roles below are taken from the git history and the per-task AI usage docs in
 | 1 | Create poll takes an **optional closing time** | Implemented as the optional `closing_time` field: an ISO-8601 timestamp **with a time zone** (e.g. `2026-12-10T18:00:00Z`) that must be **strictly in the future**, else 400. It is echoed back in UTC, or as `null` for a poll that never closes. | The proposal did not fix a format. A time zone is required because a bare date-time is ambiguous between client and server, and a closing time in the past would create a poll that could never receive a ballot. |
 | 2 | Cast ballot **rejects closed polls** | Implemented: from the closing time onwards (a ballot arriving at exactly the closing time is refused), every ballot gets **400** `poll <id> closed at <time>; ballots are no longer accepted`, checked after the API key and poll id but before the body. The closing time cannot be changed after creation. | 400 matches the proposal's status list for cast ballot. The service's own clock (UTC) decides, so clients cannot vote late by sending a different time. |
 | 3 | Create poll takes question, options and API key | It **also requires `counting_method`**, which must be exactly `plurality`, `ranked_choice` or `borda`. | Lets the client program that creates a poll record how it intends the poll to be counted, so every client voting on it can see that intent. Results do not use the stored value yet (see change 6); whether they should default to it is tracked in issue #37. |
-| 4 | — | Options must be **at least 2, distinct, and non-blank**; the question must be non-blank. | Added by the create-poll follow-up (PR #17), whose task list included "Blank/Duplicate options not rejected". |
+| 4 | — | Options must be **2 to 50, distinct, and non-blank**, each at most 100 characters; the question must be non-blank and at most 500 characters. Duplicates are compared ignoring surrounding spaces and case. Request bodies of `POST /polls`, `POST /polls/{pollId}/ballots` and `POST /clients` must contain only their documented fields, with the documented JSON types. | Added by the create-poll follow-up (PR #17), whose task list included "Blank/Duplicate options not rejected", and tightened in iteration 2 (PRs #29 and #64) after partition testing found inputs that were accepted but should not be, such as `["Tacos", "tacos "]` or a misspelled field silently ignored. |
 | 5 | Get results takes poll_id and counting method; returns 200/400/404 | It **also requires a valid API key** and returns **401** without one. | The results work adopted the shared `ApiKeyValidator` during integration, so all four endpoints authenticate the same way. |
 | 6 | Get results takes "counting method" | `counting_method` is a **required query parameter with no default**, and is **case-sensitive**. A poll's own stored `counting_method` is never used to pick the method. | The same ballots can produce a different winner under each method (see Scenario B in [docs/API.md](docs/API.md)), so the service never guesses: the client must say which count it wants, and a misspelled or wrong-case method is an error rather than a silent fallback. |
 | 7 | Cast ballot returns 201/400/401 | It also returns **404** for an unknown or deleted `pollId`. | The proposal's status list left out 404 for this endpoint. A poll that doesn't exist (or was deleted) is a missing resource, not a malformed request, so it gets 404 instead of 400. |
 | 8 | Delete poll returns 200/401 | It also returns **404** for an unknown or already-deleted poll. | Same reason as change 7. It also lets a client tell "already deleted" (404) apart from "not your poll" (401). |
 | 9 | — | Results can be read **at any time**, while voting is open or after the poll closes. The response adds `closing_time` and `closed` so a client knows whether the result is final. | Lets clients show live tallies and still tell when a result is final. |
 | 10 | — | Any valid API key may **cast ballots on** and **read results of** any poll. Only `DELETE` is restricted to the key that created the poll. | Matches the proposal, which scoped ownership to deletion only. |
-| 11 | — | Results can return **500** when stored ballot data is inconsistent with the poll's options. | Inconsistent stored data is a fault in the service, not in the client's request, so `ResultsService` maps that `IllegalArgumentException` to 500 rather than 400. Not reachable through the public API in iteration 1; covered only by a mocked unit test. |
+| 11 | — | Results can return **500** when stored ballot data is inconsistent with the poll's options. | Inconsistent stored data is a fault in the service, not in the client's request, so `ResultsService` maps that `IllegalArgumentException` to 500 rather than 400. Not reachable through the public API; covered only by a mocked unit test. |
 | 12 | API keys are validated (no way to obtain one was specified) | Clients obtain keys by registering with **`POST /clients`**, which returns a unique random key per client **instance**. No keys are committed in the configuration; polls record the creating key and ballots the submitting key. | The proposal never said how a client gets a key. Registration lets any number of instances of the same client program run at once, on different machines, and be told apart by key (an iteration 2 requirement), and it keeps secrets out of the repository. |
 | 13 | — | Adds **`GET /polls/{pollId}`**, which returns a poll's question, labelled options, counting method and open/closed status, plus `is_owner` for the caller. | Without it, a client instance that joins a poll another instance created (or loses the create response) cannot show voters what they are choosing between, which the multi-instance client in iteration 2 needs. It never returns the creator's key. |
 | 14 | — | **Ties are reported, not broken.** When options share the top score, `winning_option_id` is `null` and the new `tied_option_ids` lists them. In ranked choice a tie for last place is settled by the earlier rounds, and only by the highest option id if they were level in every round. | Before, a tie silently went to the lowest option id, so a 1–1 vote looked like a win. An id says nothing about voters' preferences, so for an election service a tie must be visible to the client. |
@@ -221,7 +221,10 @@ To re-run them locally: `mvn compile pmd:pmd spotbugs:spotbugs` (reports in `tar
      (AI-generated with Claude Code (Opus 5.5); reviewed and tested by Gabriel Mieses).
   2. Starts the built service and runs the Postman collection against it with Newman
      (`postman/LeCoders-poll-service.postman_collection.json` with
-     `postman/local.postman_environment.json`).
+     `postman/local.postman_environment.json`). Then checks persistence: starts the service on
+     an H2 database file, runs `postman/persistence-1-write.postman_collection.json`, restarts
+     the service on the same file and runs
+     `postman/persistence-2-read-after-restart.postman_collection.json`.
   3. Uploads every report as a downloadable artifact named `ci-reports`: JUnit results
      (`target/surefire-reports/`), JaCoCo HTML, Checkstyle, PMD, SpotBugs, Newman JSON/JUnit
      reports and the service log.
@@ -319,7 +322,7 @@ A poll created with a `closing_time` refuses ballots from that time on; results 
 **See [docs/API.md](docs/API.md)** for the full reference: authentication and key
 configuration, the exact error body, per-endpoint parameters, validation rules, status
 codes and real request/response examples, the order calls must be made in, two end-to-end
-usage scenarios, and fourteen worked misuse examples.
+usage scenarios, and fifteen worked misuse examples.
 
 ---
 
@@ -414,9 +417,10 @@ boundaries and the tests that cover each one. The suite has **563 tests**.
 
 | Test class | Tests | What it covers |
 |---|---|---|
-| `poll/CreatePollControllerTest` | 16 | `POST /polls` over MockMvc: 201 with `poll_id` and zero-based `option_ids`, all three counting methods, both client keys, and every 400/401 validation path (missing/blank question, missing/one/blank/`null`/duplicate options, missing/blank/unsupported counting method) |
+| `poll/CreatePollControllerTest` | 27 | `POST /polls` over MockMvc: 201 with `poll_id` and zero-based `option_ids`, all three counting methods, both client keys, and every 400/401 validation path (missing/blank question, missing/one/blank/`null`/duplicate options, missing/blank/unsupported counting method); iteration 2 adds the strict-body cases end to end (options differing only by padding or case, numeric question or options, 0, 50 and 51 options, an over-long question, a camelCase field name, a wrong-case method, padded values stored trimmed, an empty body) |
+| `poll/CreatePollRequestTest` | 69 | Unit tests of `CreatePollRequest.parse`, grouped with `@Nested` classes by input (body, `question`, `options`, each option, `counting_method`, `closing_time`): valid and invalid partitions with boundaries, e.g. a question of 500 and 501 characters, 2, 3 and 50 options accepted and 0, 1 and 51 rejected, options of 100 and 101 characters, duplicates ignoring padding and case, each supported method and wrong-case or padded ones, non-string values and unknown fields |
 | `poll/PollRepositoryTest` | 8 | `PollRepository` against a real database (empty for each test): `save` assigns ids from 1 and keeps fields, saving a poll with its id updates it (an unknown id is rejected), 50 options keep their order, and `deleteById` removes only the target poll and reports whether it existed |
-| `ballot/CastBallotControllerTest` | 28 | `POST /polls/{pollId}/ballots` over MockMvc: full and partial rankings, voting with another client's key, 401 cases, 404 for an unknown poll, and the 400 cases (missing/blank `voter_id`, missing/empty ranking, out-of-range/negative/`null`/duplicate option ids, repeat voter), plus that a rejected ballot does not block a later valid one; iteration 2 adds the strict-body cases (unknown fields, wrong JSON types, non-object bodies) end to end |
+| `ballot/CastBallotControllerTest` | 34 | `POST /polls/{pollId}/ballots` over MockMvc: full and partial rankings, voting with another client's key, 401 cases, 404 for an unknown poll, and the 400 cases (missing/blank `voter_id`, missing/empty ranking, out-of-range/negative/`null`/duplicate option ids, repeat voter), plus that a rejected ballot does not block a later valid one; iteration 2 adds the strict-body cases (unknown fields, wrong JSON types, non-object bodies) end to end |
 | `ballot/BallotRepositoryTest` | 10 | `BallotRepository` against a real database (empty for each test): `saveIfFirstVote` id assignment and one-vote-per-poll enforcement (including 20 simultaneous votes by one voter, of which exactly one is saved), the same voter on different polls, ranking order and submitting key stored, and `deleteByPollId` removing only that poll's ballots and forgetting its voters |
 | `delete/DeletePollControllerTest` | 8 | `DELETE /polls/{pollId}` with both repositories replaced by Mockito mocks: the 200 response body, that the poll is deleted *before* its ballots, 401 for a non-owner/missing/blank/unknown key, 404 for an unknown poll, 400 for a non-numeric id, and that rejected calls delete nothing |
 | `integration/DeletePollFlowTest` | 4 | Delete against the real repositories and database: `ballots_deleted` counts, and that after deletion casting a ballot and deleting again both 404 while a non-owner's failed delete leaves the poll usable |
@@ -482,8 +486,13 @@ by hand, so closing-time boundaries are checked to the millisecond without sleep
   stores their keys in the `apiKey` and `otherApiKey` collection variables, so the collection
   needs no pre-configured keys and runs against any instance of the service
 - **Coverage:** folder 0 for client registration, one folder per poll endpoint, folder 5 for
-  closing times and folder 6 for reading a poll — 112 requests and 202 assertions covering each success path and every misuse case documented in
-  [docs/API.md](docs/API.md). Folder 5 creates a poll that closes 3 seconds later and waits for
+  closing times, folder 6 for reading a poll and folder 7 for several clients sharing polls —
+  184 requests and 323 assertions covering each success path, every misuse case documented in
+  [docs/API.md](docs/API.md), and the input partitions listed in
+  [docs/api-test-partitions.md](docs/api-test-partitions.md). Two more collections,
+  `postman/persistence-1-write.postman_collection.json` and
+  `postman/persistence-2-read-after-restart.postman_collection.json`, check that data survives
+  a service restart (run by CI, see above). Folder 5 creates a poll that closes 3 seconds later and waits for
   it to close, so a full run takes about 5 seconds
 - **How to run:** start the service with `mvn spring-boot:run`, then either import both
   files in the Postman app (**File → Import**), select the *poll-service local* environment
@@ -533,8 +542,7 @@ run of the full build.
 
 The latest local `mvn clean verify` run (7 December 2026) reported:
 
-- **563 tests, 0 failures** and `BUILD SUCCESS`, including the 14 PostgreSQL integration tests
-  against a real PostgreSQL in Docker (none skipped)
+- **563 tests, 0 failures** and `BUILD SUCCESS`
 - **0 Checkstyle violations** across `src/main/java` and `src/test/java`
 - **0 PMD and 0 SpotBugs findings** (`mvn verify` fails on any)
 - **Branch coverage 217 of 218 = 99.54%**, against the 80% gate in `pom.xml`
@@ -653,9 +661,11 @@ naming the tool and the reviewer, in one of these forms:
 - `AI-generated with Cursor Agent (Claude Opus 5); reviewed and tested by Aliasgar Sakarwala.`
   (XML comments in `pom.xml` and `config/checkstyle/checkstyle.xml`)
 - `AI-generated with Claude (Anthropic); reviewed by Aliasgar Sakarwala (as8199).`
-  (the PMD and SpotBugs blocks in `pom.xml`, `config/pmd/ruleset.xml`,
+  (the PMD, SpotBugs and database blocks in `pom.xml`, `config/pmd/ruleset.xml`,
   `config/spotbugs/exclude.xml`, `.github/workflows/CI.yml`, the `ResultsService.ResultResponse`
-  constructor, and the Static analysis and Continuous integration sections of this README)
+  constructor, client registration, `PollView` and reading a poll, the `storage/` package and
+  the repositories built on it, their tests, and the Static analysis and Continuous integration
+  sections of this README)
 
 Every file listed as AI-generated in `docs/ai-usage/` carries one of these markers, naming
 the tool that produced it.

@@ -353,7 +353,8 @@ curl -s -X POST http://localhost:8080/polls \
 
 - Stores one poll holding the question, the option labels, the calling API key as owner,
   the requested counting method and the closing time, if any. Nothing else is written.
-- The poll id comes from a counter that starts at `1` per service start and is never reused.
+- The poll id comes from a database sequence that starts at `1` and is never reused, even after
+  the poll is deleted or the service restarts.
 
 **Status codes**
 
@@ -564,7 +565,7 @@ option is present in `counts` with `0`,
 | 401 | `X-API-Key` missing, whitespace-only, or never issued by `POST /clients` (and not pre-configured) |
 | 404 | No poll has this `pollId`, including a poll that was deleted |
 | 405 | Another method used on the results path, for example `POST` |
-| 500 | Stored ballot data is inconsistent with the poll's options. Not reachable through the public API in iteration 1, because cast ballot validates every ranking; covered by a mocked unit test |
+| 500 | Stored ballot data is inconsistent with the poll's options. Not reachable through the public API, because cast ballot validates every ranking; covered by a mocked unit test |
 
 ---
 
