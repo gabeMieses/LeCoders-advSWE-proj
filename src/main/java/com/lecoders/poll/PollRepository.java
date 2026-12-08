@@ -53,6 +53,9 @@ public class PollRepository {
     /**
      * Looks up a poll by id.
      *
+     * <p>Original in-memory lookup AI-generated with Claude Code (Opus 5.5); reviewed and
+     * tested by JB Diei. Database version by the storage change above.
+     *
      * @param id the poll id
      * @return the poll, or empty if no poll has that id
      */

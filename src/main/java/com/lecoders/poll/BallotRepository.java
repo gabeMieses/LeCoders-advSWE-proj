@@ -34,8 +34,11 @@ public class BallotRepository {
     /**
      * Saves a new ballot unless its voter has already voted on the same poll.
      *
+     * <p>Original save-if-first-vote logic AI-generated with Claude Code (Opus 5.5); reviewed
+     * and tested by JB Diei.
+     *
      * <p>Synchronization change AI-generated with OpenAI Codex;
-     * integration tested by Haoran (@lek1ma). Original save logic is a team contribution.
+     * integration tested by Haoran (@lek1ma).
      *
      * <p>Keeping the submitting client's key AI-generated with Claude (Anthropic); reviewed by
      * Aliasgar Sakarwala (as8199).
