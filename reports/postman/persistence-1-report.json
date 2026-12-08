@@ -1,0 +1,1312 @@
+{
+  "collection": {
+    "item": [
+      {
+        "id": "5bec5cac-682b-4634-b787-61a068cb46a6",
+        "name": "201 register a client -> persistApiKey",
+        "request": {
+          "description": {
+            "content": "This key must still work after the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "clients"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"client_name\": \"Persistence check\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "1165766a-391d-4f1a-96cf-005e45ae4f58",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                "",
+                "pm.test(\"saves api_key as persistApiKey\", () => {",
+                "    pm.environment.set(\"persistApiKey\", pm.response.json().api_key);",
+                "});",
+                "",
+                "pm.test(\"saves client_id as persistClientId\", () => {",
+                "    pm.environment.set(\"persistClientId\", pm.response.json().client_id);",
+                "});"
+              ],
+              "_lastExecutionId": "556ab5dd-e9d3-4c9b-866a-441c565b00fa"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e9fe904b-bce9-4298-85c0-29dbaa19d26a",
+        "name": "201 create a poll -> persistPollId",
+        "request": {
+          "description": {
+            "content": "Includes a closing time, so that field is checked after the restart too.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"question\": \"Does data survive a restart?\", \"options\": [\"Yes\", \"No\"], \"counting_method\": \"plurality\", \"closing_time\": \"2099-01-01T00:00:00Z\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "0d655e58-8223-4cd6-aa36-27d2acb439f9",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                "",
+                "pm.test(\"saves poll_id as persistPollId\", () => {",
+                "    pm.environment.set(\"persistPollId\", pm.response.json().poll_id);",
+                "});"
+              ],
+              "_lastExecutionId": "0a1a2fd1-90a2-4fe4-82c8-cc62d328a9cd"
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a236832-db7a-48a5-b413-0994fd3a4f1e",
+        "name": "201 first ballot",
+        "request": {
+          "description": {
+            "content": "Counted later.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}",
+              "ballots"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [0]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "5cfefab0-8d6d-4b9a-91c7-247830e56cb0",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+              ],
+              "_lastExecutionId": "144c243e-e377-490d-83a0-29fdd2598a17"
+            }
+          }
+        ]
+      },
+      {
+        "id": "26e4b6a4-0952-4b51-b05d-b1354f60ff1c",
+        "name": "201 second ballot",
+        "request": {
+          "description": {
+            "content": "Counted later.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}",
+              "ballots"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"before-restart-2\", \"ranked_option_ids\": [0, 1]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "08a9ff7a-dad8-4e28-8f83-188b4dd5f3b0",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+              ],
+              "_lastExecutionId": "f507eeab-ae2a-4e30-bfe0-b0e2a0b1d757"
+            }
+          }
+        ]
+      }
+    ],
+    "event": [],
+    "variable": [],
+    "info": {
+      "_postman_id": "22167e43-8ee0-48a4-b653-e12b7ff69d4b",
+      "name": "LeCoders poll-service - persistence part 1 (write)",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      "description": {
+        "content": "Run against a service backed by a database file, then restart the service and run part 2 with the environment this run exports (newman --export-environment). Saves the client key and poll id in the environment, not in collection variables, so they carry over. AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.",
+        "type": "text/plain"
+      }
+    }
+  },
+  "environment": {
+    "_": {
+      "postman_variable_scope": "environment"
+    },
+    "id": "3a8d5c41-6e72-4b19-9f0a-1c2b3d4e5f60",
+    "name": "poll-service local",
+    "values": [
+      {
+        "type": "any",
+        "value": "http://localhost:8080",
+        "key": "baseUrl"
+      },
+      {
+        "type": "any",
+        "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc",
+        "key": "persistApiKey"
+      },
+      {
+        "type": "any",
+        "value": 1,
+        "key": "persistClientId"
+      },
+      {
+        "type": "any",
+        "value": 1,
+        "key": "persistPollId"
+      }
+    ]
+  },
+  "globals": {
+    "id": "887c5682-f9c2-4b50-ba9e-e8b98054e7dc",
+    "values": []
+  },
+  "run": {
+    "stats": {
+      "iterations": {
+        "total": 1,
+        "pending": 0,
+        "failed": 0
+      },
+      "items": {
+        "total": 4,
+        "pending": 0,
+        "failed": 0
+      },
+      "scripts": {
+        "total": 4,
+        "pending": 0,
+        "failed": 0
+      },
+      "prerequests": {
+        "total": 4,
+        "pending": 0,
+        "failed": 0
+      },
+      "requests": {
+        "total": 4,
+        "pending": 0,
+        "failed": 0
+      },
+      "tests": {
+        "total": 4,
+        "pending": 0,
+        "failed": 0
+      },
+      "assertions": {
+        "total": 7,
+        "pending": 0,
+        "failed": 0
+      },
+      "testScripts": {
+        "total": 4,
+        "pending": 0,
+        "failed": 0
+      },
+      "prerequestScripts": {
+        "total": 0,
+        "pending": 0,
+        "failed": 0
+      }
+    },
+    "timings": {
+      "responseAverage": 75.5,
+      "responseMin": 11,
+      "responseMax": 234,
+      "responseSd": 91.82183836103479,
+      "dnsAverage": 0,
+      "dnsMin": 0,
+      "dnsMax": 0,
+      "dnsSd": 0,
+      "firstByteAverage": 0,
+      "firstByteMin": 0,
+      "firstByteMax": 0,
+      "firstByteSd": 0,
+      "started": 1796691151097,
+      "completed": 1796691151472
+    },
+    "executions": [
+      {
+        "cursor": {
+          "position": 0,
+          "iteration": 0,
+          "length": 4,
+          "cycles": 1,
+          "empty": false,
+          "eof": false,
+          "bof": true,
+          "cr": false,
+          "ref": "6ce1d26c-ec07-4814-9005-5b60f64fdaa2",
+          "httpRequestId": "ace198b9-2c8c-4c14-94ec-209f86915169"
+        },
+        "item": {
+          "id": "5bec5cac-682b-4634-b787-61a068cb46a6",
+          "name": "201 register a client -> persistApiKey",
+          "request": {
+            "description": {
+              "content": "This key must still work after the restart.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "clients"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"client_name\": \"Persistence check\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "1165766a-391d-4f1a-96cf-005e45ae4f58",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves api_key as persistApiKey\", () => {",
+                  "    pm.environment.set(\"persistApiKey\", pm.response.json().api_key);",
+                  "});",
+                  "",
+                  "pm.test(\"saves client_id as persistClientId\", () => {",
+                  "    pm.environment.set(\"persistClientId\", pm.response.json().client_id);",
+                  "});"
+                ],
+                "_lastExecutionId": "556ab5dd-e9d3-4c9b-866a-441c565b00fa"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "This key must still work after the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "clients"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "23f2ebe0-dbcf-41a1-85b8-4d33ba41b45e",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "36",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"client_name\": \"Persistence check\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "c6022c3e-dff3-4054-b712-aaf0fd1bf5ad",
+          "status": "Created",
+          "code": 201,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:31 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              99,
+              108,
+              105,
+              101,
+              110,
+              116,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              44,
+              34,
+              99,
+              108,
+              105,
+              101,
+              110,
+              116,
+              95,
+              110,
+              97,
+              109,
+              101,
+              34,
+              58,
+              34,
+              80,
+              101,
+              114,
+              115,
+              105,
+              115,
+              116,
+              101,
+              110,
+              99,
+              101,
+              32,
+              99,
+              104,
+              101,
+              99,
+              107,
+              34,
+              44,
+              34,
+              97,
+              112,
+              105,
+              95,
+              107,
+              101,
+              121,
+              34,
+              58,
+              34,
+              57,
+              50,
+              97,
+              49,
+              54,
+              55,
+              98,
+              48,
+              45,
+              53,
+              52,
+              101,
+              99,
+              45,
+              52,
+              101,
+              98,
+              98,
+              45,
+              97,
+              97,
+              97,
+              99,
+              45,
+              54,
+              54,
+              55,
+              100,
+              49,
+              50,
+              56,
+              98,
+              98,
+              99,
+              98,
+              99,
+              34,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 234,
+          "responseSize": 98
+        },
+        "id": "5bec5cac-682b-4634-b787-61a068cb46a6",
+        "assertions": [
+          {
+            "assertion": "status is 201 Created",
+            "skipped": false
+          },
+          {
+            "assertion": "saves api_key as persistApiKey",
+            "skipped": false
+          },
+          {
+            "assertion": "saves client_id as persistClientId",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "80385ab4-c9ff-41fc-bb0e-628e8ed03cd6",
+          "length": 4,
+          "cycles": 1,
+          "position": 1,
+          "iteration": 0,
+          "httpRequestId": "bbc7b121-edb3-4b29-a598-f1e9d513c290"
+        },
+        "item": {
+          "id": "e9fe904b-bce9-4298-85c0-29dbaa19d26a",
+          "name": "201 create a poll -> persistPollId",
+          "request": {
+            "description": {
+              "content": "Includes a closing time, so that field is checked after the restart too.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Does data survive a restart?\", \"options\": [\"Yes\", \"No\"], \"counting_method\": \"plurality\", \"closing_time\": \"2099-01-01T00:00:00Z\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "0d655e58-8223-4cd6-aa36-27d2acb439f9",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"saves poll_id as persistPollId\", () => {",
+                  "    pm.environment.set(\"persistPollId\", pm.response.json().poll_id);",
+                  "});"
+                ],
+                "_lastExecutionId": "0a1a2fd1-90a2-4fe4-82c8-cc62d328a9cd"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "Includes a closing time, so that field is checked after the restart too.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "4ee332f2-eea0-4621-9f28-4eebbf78d85f",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "142",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"question\": \"Does data survive a restart?\", \"options\": [\"Yes\", \"No\"], \"counting_method\": \"plurality\", \"closing_time\": \"2099-01-01T00:00:00Z\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "a8659796-2b66-4526-8a9f-e3c9477609d9",
+          "status": "Created",
+          "code": 201,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:31 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              112,
+              111,
+              108,
+              108,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              44,
+              34,
+              111,
+              112,
+              116,
+              105,
+              111,
+              110,
+              95,
+              105,
+              100,
+              115,
+              34,
+              58,
+              91,
+              48,
+              44,
+              49,
+              93,
+              44,
+              34,
+              99,
+              108,
+              111,
+              115,
+              105,
+              110,
+              103,
+              95,
+              116,
+              105,
+              109,
+              101,
+              34,
+              58,
+              34,
+              50,
+              48,
+              57,
+              57,
+              45,
+              48,
+              49,
+              45,
+              48,
+              49,
+              84,
+              48,
+              48,
+              58,
+              48,
+              48,
+              58,
+              48,
+              48,
+              90,
+              34,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 25,
+          "responseSize": 70
+        },
+        "id": "e9fe904b-bce9-4298-85c0-29dbaa19d26a",
+        "assertions": [
+          {
+            "assertion": "status is 201 Created",
+            "skipped": false
+          },
+          {
+            "assertion": "saves poll_id as persistPollId",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "36371247-e429-47d0-86f7-ae9b7ea31fcd",
+          "length": 4,
+          "cycles": 1,
+          "position": 2,
+          "iteration": 0,
+          "httpRequestId": "ab20d3ef-32f2-4980-85f2-f7bbcc101b1f"
+        },
+        "item": {
+          "id": "3a236832-db7a-48a5-b413-0994fd3a4f1e",
+          "name": "201 first ballot",
+          "request": {
+            "description": {
+              "content": "Counted later.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}",
+                "ballots"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [0]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "5cfefab0-8d6d-4b9a-91c7-247830e56cb0",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ],
+                "_lastExecutionId": "144c243e-e377-490d-83a0-29fdd2598a17"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "Counted later.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1",
+              "ballots"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "f3061bc5-297e-4df1-914c-ce06ea3a72ce",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "58",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [0]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "ebb6f29e-2cf9-48bf-aec7-a111af3ac986",
+          "status": "Created",
+          "code": 201,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:31 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              98,
+              97,
+              108,
+              108,
+              111,
+              116,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 32,
+          "responseSize": 15
+        },
+        "id": "3a236832-db7a-48a5-b413-0994fd3a4f1e",
+        "assertions": [
+          {
+            "assertion": "status is 201 Created",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "18f95ed3-4370-44f2-a507-c05de7c14494",
+          "length": 4,
+          "cycles": 1,
+          "position": 3,
+          "iteration": 0,
+          "httpRequestId": "cb7c795d-b31b-4fe5-85ae-810541ccc473"
+        },
+        "item": {
+          "id": "26e4b6a4-0952-4b51-b05d-b1354f60ff1c",
+          "name": "201 second ballot",
+          "request": {
+            "description": {
+              "content": "Counted later.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}",
+                "ballots"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"before-restart-2\", \"ranked_option_ids\": [0, 1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "08a9ff7a-dad8-4e28-8f83-188b4dd5f3b0",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ],
+                "_lastExecutionId": "f507eeab-ae2a-4e30-bfe0-b0e2a0b1d757"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "Counted later.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1",
+              "ballots"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "ee5d693a-e534-4cf3-8e1b-311a6074b507",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "61",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"before-restart-2\", \"ranked_option_ids\": [0, 1]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "f1246902-c310-42ad-bba6-3f556f1a4dca",
+          "status": "Created",
+          "code": 201,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:31 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              98,
+              97,
+              108,
+              108,
+              111,
+              116,
+              95,
+              105,
+              100,
+              34,
+              58,
+              50,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 11,
+          "responseSize": 15
+        },
+        "id": "26e4b6a4-0952-4b51-b05d-b1354f60ff1c",
+        "assertions": [
+          {
+            "assertion": "status is 201 Created",
+            "skipped": false
+          }
+        ]
+      }
+    ],
+    "transfers": {
+      "responseTotal": 198
+    },
+    "failures": [],
+    "error": null
+  }
+}

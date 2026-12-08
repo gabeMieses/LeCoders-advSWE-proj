@@ -1,0 +1,2240 @@
+{
+  "collection": {
+    "item": [
+      {
+        "id": "fbd9b47a-32cb-421d-b255-c1f156360054",
+        "name": "200 the poll is still there, owned by the same key",
+        "request": {
+          "description": {
+            "content": "The client key and the poll both survived.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            }
+          ],
+          "method": "GET"
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "925a7e45-7396-4bb1-ba7b-fe59a413ef11",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                "",
+                "pm.test(\"same poll, same owner\", () => {",
+                "    const body = pm.response.json();",
+                "    pm.expect(body.question).to.eql(\"Does data survive a restart?\");",
+                "    pm.expect(body.options.map(o => o.text)).to.eql([\"Yes\", \"No\"]);",
+                "    pm.expect(body.closing_time).to.eql(\"2099-01-01T00:00:00Z\");",
+                "    pm.expect(body.is_owner).to.eql(true);",
+                "});"
+              ],
+              "_lastExecutionId": "6e66f407-28d8-4e8e-b683-7b3ecc8a0457"
+            }
+          }
+        ]
+      },
+      {
+        "id": "634bb382-6c14-447b-b19f-4fcdcc0b165f",
+        "name": "200 the ballots are still counted",
+        "request": {
+          "description": {
+            "content": "Ballots cast before the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}",
+              "results"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [
+              {
+                "key": "counting_method",
+                "value": "plurality"
+              }
+            ],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            }
+          ],
+          "method": "GET"
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "2cacb093-fa7f-45cf-aa39-f5137818fee1",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                "",
+                "pm.test(\"2 ballots, both for option 0\", () => {",
+                "    const body = pm.response.json();",
+                "    pm.expect(body.total_ballots).to.eql(2);",
+                "    pm.expect(body.winning_option_id).to.eql(0);",
+                "});"
+              ],
+              "_lastExecutionId": "21d1a7f4-1d57-43fa-b8ee-10dc68360adb"
+            }
+          }
+        ]
+      },
+      {
+        "id": "c045d05e-1c2d-46ab-97aa-1c17cd948ffa",
+        "name": "400 a voter from before the restart cannot vote again",
+        "request": {
+          "description": {
+            "content": "The one-vote rule survives the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}",
+              "ballots"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [1]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "1e03ef8e-4686-47a9-96a3-76121d994d35",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                "",
+                "pm.test(\"message: voter before-restart-1 has already voted on this poll\", () => {",
+                "    pm.expect(pm.response.json().message).to.eql(\"voter before-restart-1 has already voted on this poll\");",
+                "});"
+              ],
+              "_lastExecutionId": "09339ea0-8edf-4de3-b896-b9fd6c8fbe4d"
+            }
+          }
+        ]
+      },
+      {
+        "id": "99076b1c-c114-4970-864b-cd026ca78c40",
+        "name": "201 a new voter can still vote",
+        "request": {
+          "description": {
+            "content": "The poll keeps working.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}",
+              "ballots"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"after-restart\", \"ranked_option_ids\": [1]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "2ebdf80a-0919-4745-ae21-3881388f68c1",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+              ],
+              "_lastExecutionId": "2aa0378e-ed6a-48c4-acac-e04252df737c"
+            }
+          }
+        ]
+      },
+      {
+        "id": "6d7aeb39-0f10-407c-ba1d-d5090bdfbcac",
+        "name": "201 a new client gets a new id, not a reused one",
+        "request": {
+          "description": {
+            "content": "Id sequences continue after the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "clients"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"client_name\": \"After restart\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "a47e4945-32a0-4f0b-b8b2-64060a0da6af",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                "",
+                "pm.test(\"id is after the old client's id\", () => pm.expect(pm.response.json().client_id).to.be.above(Number(pm.environment.get(\"persistClientId\"))));"
+              ],
+              "_lastExecutionId": "0699af90-3d15-4621-b954-68facb5d9e86"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e6aea1a4-77a1-4a91-870d-8f3a3dac0900",
+        "name": "200 the owner deletes the poll",
+        "request": {
+          "description": {
+            "content": "Clean-up; also shows ownership survived.",
+            "type": "text/plain"
+          },
+          "url": {
+            "path": [
+              "polls",
+              "{{persistPollId}}"
+            ],
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "{{persistApiKey}}"
+            }
+          ],
+          "method": "DELETE"
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "id": "e5c58d59-8213-45a6-827e-8c711399b2c0",
+              "type": "text/javascript",
+              "exec": [
+                "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                "",
+                "pm.test(\"3 ballots removed\", () => pm.expect(pm.response.json().ballots_deleted).to.eql(3));"
+              ],
+              "_lastExecutionId": "2cec2987-f592-408d-b2ae-f07a886fb585"
+            }
+          }
+        ]
+      }
+    ],
+    "event": [],
+    "variable": [],
+    "info": {
+      "_postman_id": "0ce715ad-92ba-476f-87dc-12de4b44832c",
+      "name": "LeCoders poll-service - persistence part 2 (read after restart)",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      "description": {
+        "content": "Run after restarting the service on the same database, with the environment that part 1 exported. AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.",
+        "type": "text/plain"
+      }
+    }
+  },
+  "environment": {
+    "_": {
+      "postman_variable_scope": "environment",
+      "postman_exported_at": "2026-12-08T00:52:31.479Z",
+      "postman_exported_using": "Newman/6.2.3"
+    },
+    "id": "3a8d5c41-6e72-4b19-9f0a-1c2b3d4e5f60",
+    "name": "poll-service local",
+    "values": [
+      {
+        "type": "any",
+        "value": "http://localhost:8080",
+        "key": "baseUrl"
+      },
+      {
+        "type": "any",
+        "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc",
+        "key": "persistApiKey"
+      },
+      {
+        "type": "any",
+        "value": 1,
+        "key": "persistClientId"
+      },
+      {
+        "type": "any",
+        "value": 1,
+        "key": "persistPollId"
+      }
+    ]
+  },
+  "globals": {
+    "id": "01132385-5a14-42bc-9158-07c4552d9000",
+    "values": []
+  },
+  "run": {
+    "stats": {
+      "iterations": {
+        "total": 1,
+        "pending": 0,
+        "failed": 0
+      },
+      "items": {
+        "total": 6,
+        "pending": 0,
+        "failed": 0
+      },
+      "scripts": {
+        "total": 6,
+        "pending": 0,
+        "failed": 0
+      },
+      "prerequests": {
+        "total": 6,
+        "pending": 0,
+        "failed": 0
+      },
+      "requests": {
+        "total": 6,
+        "pending": 0,
+        "failed": 0
+      },
+      "tests": {
+        "total": 6,
+        "pending": 0,
+        "failed": 0
+      },
+      "assertions": {
+        "total": 11,
+        "pending": 0,
+        "failed": 0
+      },
+      "testScripts": {
+        "total": 6,
+        "pending": 0,
+        "failed": 0
+      },
+      "prerequestScripts": {
+        "total": 0,
+        "pending": 0,
+        "failed": 0
+      }
+    },
+    "timings": {
+      "responseAverage": 77.66666666666667,
+      "responseMin": 11,
+      "responseMax": 196,
+      "responseSd": 67.95014512289302,
+      "dnsAverage": 0,
+      "dnsMin": 0,
+      "dnsMax": 0,
+      "dnsSd": 0,
+      "firstByteAverage": 0,
+      "firstByteMin": 0,
+      "firstByteMax": 0,
+      "firstByteSd": 0,
+      "started": 1796691156940,
+      "completed": 1796691157492
+    },
+    "executions": [
+      {
+        "cursor": {
+          "position": 0,
+          "iteration": 0,
+          "length": 6,
+          "cycles": 1,
+          "empty": false,
+          "eof": false,
+          "bof": true,
+          "cr": false,
+          "ref": "eb3548b6-a779-49eb-9794-2c034c01551b",
+          "httpRequestId": "037bc884-4bdb-49eb-9cd9-1f58ea0fb3c6"
+        },
+        "item": {
+          "id": "fbd9b47a-32cb-421d-b255-c1f156360054",
+          "name": "200 the poll is still there, owned by the same key",
+          "request": {
+            "description": {
+              "content": "The client key and the poll both survived.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              }
+            ],
+            "method": "GET"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "925a7e45-7396-4bb1-ba7b-fe59a413ef11",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"same poll, same owner\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.question).to.eql(\"Does data survive a restart?\");",
+                  "    pm.expect(body.options.map(o => o.text)).to.eql([\"Yes\", \"No\"]);",
+                  "    pm.expect(body.closing_time).to.eql(\"2099-01-01T00:00:00Z\");",
+                  "    pm.expect(body.is_owner).to.eql(true);",
+                  "});"
+                ],
+                "_lastExecutionId": "6e66f407-28d8-4e8e-b683-7b3ecc8a0457"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "The client key and the poll both survived.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "daa284bd-f73b-41e4-9711-bb2de5761c18",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            }
+          ],
+          "method": "GET"
+        },
+        "response": {
+          "id": "69b46ef0-193d-453f-b132-a3fea494e54a",
+          "status": "OK",
+          "code": 200,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:37 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              112,
+              111,
+              108,
+              108,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              44,
+              34,
+              113,
+              117,
+              101,
+              115,
+              116,
+              105,
+              111,
+              110,
+              34,
+              58,
+              34,
+              68,
+              111,
+              101,
+              115,
+              32,
+              100,
+              97,
+              116,
+              97,
+              32,
+              115,
+              117,
+              114,
+              118,
+              105,
+              118,
+              101,
+              32,
+              97,
+              32,
+              114,
+              101,
+              115,
+              116,
+              97,
+              114,
+              116,
+              63,
+              34,
+              44,
+              34,
+              111,
+              112,
+              116,
+              105,
+              111,
+              110,
+              115,
+              34,
+              58,
+              91,
+              123,
+              34,
+              111,
+              112,
+              116,
+              105,
+              111,
+              110,
+              95,
+              105,
+              100,
+              34,
+              58,
+              48,
+              44,
+              34,
+              116,
+              101,
+              120,
+              116,
+              34,
+              58,
+              34,
+              89,
+              101,
+              115,
+              34,
+              125,
+              44,
+              123,
+              34,
+              111,
+              112,
+              116,
+              105,
+              111,
+              110,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              44,
+              34,
+              116,
+              101,
+              120,
+              116,
+              34,
+              58,
+              34,
+              78,
+              111,
+              34,
+              125,
+              93,
+              44,
+              34,
+              99,
+              111,
+              117,
+              110,
+              116,
+              105,
+              110,
+              103,
+              95,
+              109,
+              101,
+              116,
+              104,
+              111,
+              100,
+              34,
+              58,
+              34,
+              112,
+              108,
+              117,
+              114,
+              97,
+              108,
+              105,
+              116,
+              121,
+              34,
+              44,
+              34,
+              99,
+              108,
+              111,
+              115,
+              105,
+              110,
+              103,
+              95,
+              116,
+              105,
+              109,
+              101,
+              34,
+              58,
+              34,
+              50,
+              48,
+              57,
+              57,
+              45,
+              48,
+              49,
+              45,
+              48,
+              49,
+              84,
+              48,
+              48,
+              58,
+              48,
+              48,
+              58,
+              48,
+              48,
+              90,
+              34,
+              44,
+              34,
+              99,
+              108,
+              111,
+              115,
+              101,
+              100,
+              34,
+              58,
+              102,
+              97,
+              108,
+              115,
+              101,
+              44,
+              34,
+              105,
+              115,
+              95,
+              111,
+              119,
+              110,
+              101,
+              114,
+              34,
+              58,
+              116,
+              114,
+              117,
+              101,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 143,
+          "responseSize": 223
+        },
+        "id": "fbd9b47a-32cb-421d-b255-c1f156360054",
+        "assertions": [
+          {
+            "assertion": "status is 200 OK",
+            "skipped": false
+          },
+          {
+            "assertion": "same poll, same owner",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "cee025b3-f4f0-4f2a-8285-ecf62bb44b8f",
+          "length": 6,
+          "cycles": 1,
+          "position": 1,
+          "iteration": 0,
+          "httpRequestId": "d013168d-4fb1-4c39-8070-94a28f5b21bd"
+        },
+        "item": {
+          "id": "634bb382-6c14-447b-b19f-4fcdcc0b165f",
+          "name": "200 the ballots are still counted",
+          "request": {
+            "description": {
+              "content": "Ballots cast before the restart.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}",
+                "results"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "key": "counting_method",
+                  "value": "plurality"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              }
+            ],
+            "method": "GET"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "2cacb093-fa7f-45cf-aa39-f5137818fee1",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"2 ballots, both for option 0\", () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.total_ballots).to.eql(2);",
+                  "    pm.expect(body.winning_option_id).to.eql(0);",
+                  "});"
+                ],
+                "_lastExecutionId": "21d1a7f4-1d57-43fa-b8ee-10dc68360adb"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "Ballots cast before the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1",
+              "results"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [
+              {
+                "key": "counting_method",
+                "value": "plurality"
+              }
+            ],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "c529b3b8-40a7-4694-8e71-8e9b31b4b727",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            }
+          ],
+          "method": "GET"
+        },
+        "response": {
+          "id": "31a7eba0-01f0-4310-8d30-64dec8524cec",
+          "status": "OK",
+          "code": 200,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:37 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              112,
+              111,
+              108,
+              108,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              44,
+              34,
+              99,
+              111,
+              117,
+              110,
+              116,
+              105,
+              110,
+              103,
+              95,
+              109,
+              101,
+              116,
+              104,
+              111,
+              100,
+              34,
+              58,
+              34,
+              112,
+              108,
+              117,
+              114,
+              97,
+              108,
+              105,
+              116,
+              121,
+              34,
+              44,
+              34,
+              119,
+              105,
+              110,
+              110,
+              105,
+              110,
+              103,
+              95,
+              111,
+              112,
+              116,
+              105,
+              111,
+              110,
+              95,
+              105,
+              100,
+              34,
+              58,
+              48,
+              44,
+              34,
+              116,
+              105,
+              101,
+              100,
+              95,
+              111,
+              112,
+              116,
+              105,
+              111,
+              110,
+              95,
+              105,
+              100,
+              115,
+              34,
+              58,
+              91,
+              93,
+              44,
+              34,
+              99,
+              111,
+              117,
+              110,
+              116,
+              115,
+              34,
+              58,
+              123,
+              34,
+              48,
+              34,
+              58,
+              50,
+              44,
+              34,
+              49,
+              34,
+              58,
+              48,
+              125,
+              44,
+              34,
+              116,
+              111,
+              116,
+              97,
+              108,
+              95,
+              98,
+              97,
+              108,
+              108,
+              111,
+              116,
+              115,
+              34,
+              58,
+              50,
+              44,
+              34,
+              114,
+              111,
+              117,
+              110,
+              100,
+              115,
+              34,
+              58,
+              91,
+              93,
+              44,
+              34,
+              99,
+              108,
+              111,
+              115,
+              105,
+              110,
+              103,
+              95,
+              116,
+              105,
+              109,
+              101,
+              34,
+              58,
+              34,
+              50,
+              48,
+              57,
+              57,
+              45,
+              48,
+              49,
+              45,
+              48,
+              49,
+              84,
+              48,
+              48,
+              58,
+              48,
+              48,
+              58,
+              48,
+              48,
+              90,
+              34,
+              44,
+              34,
+              99,
+              108,
+              111,
+              115,
+              101,
+              100,
+              34,
+              58,
+              102,
+              97,
+              108,
+              115,
+              101,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 25,
+          "responseSize": 192
+        },
+        "id": "634bb382-6c14-447b-b19f-4fcdcc0b165f",
+        "assertions": [
+          {
+            "assertion": "status is 200 OK",
+            "skipped": false
+          },
+          {
+            "assertion": "2 ballots, both for option 0",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "2af74ac9-52a1-46a9-a7db-b03cc06a3469",
+          "length": 6,
+          "cycles": 1,
+          "position": 2,
+          "iteration": 0,
+          "httpRequestId": "aa8e7845-1e50-47c8-b716-0ca69ae8e8d6"
+        },
+        "item": {
+          "id": "c045d05e-1c2d-46ab-97aa-1c17cd948ffa",
+          "name": "400 a voter from before the restart cannot vote again",
+          "request": {
+            "description": {
+              "content": "The one-vote rule survives the restart.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}",
+                "ballots"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "1e03ef8e-4686-47a9-96a3-76121d994d35",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"message: voter before-restart-1 has already voted on this poll\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(\"voter before-restart-1 has already voted on this poll\");",
+                  "});"
+                ],
+                "_lastExecutionId": "09339ea0-8edf-4de3-b896-b9fd6c8fbe4d"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "The one-vote rule survives the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1",
+              "ballots"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "549b452d-5e05-450c-b149-ad100c901fd2",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "58",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [1]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "b5db7678-d00c-4afc-9b73-f669b2f8ab83",
+          "status": "Bad Request",
+          "code": 400,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:37 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "close"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              116,
+              105,
+              109,
+              101,
+              115,
+              116,
+              97,
+              109,
+              112,
+              34,
+              58,
+              34,
+              50,
+              48,
+              50,
+              54,
+              45,
+              49,
+              50,
+              45,
+              48,
+              56,
+              84,
+              48,
+              48,
+              58,
+              53,
+              50,
+              58,
+              51,
+              55,
+              46,
+              50,
+              48,
+              50,
+              43,
+              48,
+              48,
+              58,
+              48,
+              48,
+              34,
+              44,
+              34,
+              115,
+              116,
+              97,
+              116,
+              117,
+              115,
+              34,
+              58,
+              52,
+              48,
+              48,
+              44,
+              34,
+              101,
+              114,
+              114,
+              111,
+              114,
+              34,
+              58,
+              34,
+              66,
+              97,
+              100,
+              32,
+              82,
+              101,
+              113,
+              117,
+              101,
+              115,
+              116,
+              34,
+              44,
+              34,
+              109,
+              101,
+              115,
+              115,
+              97,
+              103,
+              101,
+              34,
+              58,
+              34,
+              118,
+              111,
+              116,
+              101,
+              114,
+              32,
+              98,
+              101,
+              102,
+              111,
+              114,
+              101,
+              45,
+              114,
+              101,
+              115,
+              116,
+              97,
+              114,
+              116,
+              45,
+              49,
+              32,
+              104,
+              97,
+              115,
+              32,
+              97,
+              108,
+              114,
+              101,
+              97,
+              100,
+              121,
+              32,
+              118,
+              111,
+              116,
+              101,
+              100,
+              32,
+              111,
+              110,
+              32,
+              116,
+              104,
+              105,
+              115,
+              32,
+              112,
+              111,
+              108,
+              108,
+              34,
+              44,
+              34,
+              112,
+              97,
+              116,
+              104,
+              34,
+              58,
+              34,
+              47,
+              112,
+              111,
+              108,
+              108,
+              115,
+              47,
+              49,
+              47,
+              98,
+              97,
+              108,
+              108,
+              111,
+              116,
+              115,
+              34,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 54,
+          "responseSize": 172
+        },
+        "id": "c045d05e-1c2d-46ab-97aa-1c17cd948ffa",
+        "assertions": [
+          {
+            "assertion": "status is 400 Bad Request",
+            "skipped": false
+          },
+          {
+            "assertion": "message: voter before-restart-1 has already voted on this poll",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "37ad12be-31eb-4fae-9317-d2d1cf4b5566",
+          "length": 6,
+          "cycles": 1,
+          "position": 3,
+          "iteration": 0,
+          "httpRequestId": "7e67f3ad-903f-4fd4-b741-18fe3ecd5eac"
+        },
+        "item": {
+          "id": "99076b1c-c114-4970-864b-cd026ca78c40",
+          "name": "201 a new voter can still vote",
+          "request": {
+            "description": {
+              "content": "The poll keeps working.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}",
+                "ballots"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"voter_id\": \"after-restart\", \"ranked_option_ids\": [1]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "2ebdf80a-0919-4745-ae21-3881388f68c1",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+                ],
+                "_lastExecutionId": "2aa0378e-ed6a-48c4-acac-e04252df737c"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "The poll keeps working.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1",
+              "ballots"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "c1edb436-1aef-4140-bc6e-f8146ca39415",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "55",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"voter_id\": \"after-restart\", \"ranked_option_ids\": [1]}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "33c766cd-d6f1-443a-8678-576aa64ead91",
+          "status": "Created",
+          "code": 201,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:37 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              98,
+              97,
+              108,
+              108,
+              111,
+              116,
+              95,
+              105,
+              100,
+              34,
+              58,
+              51,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 37,
+          "responseSize": 15
+        },
+        "id": "99076b1c-c114-4970-864b-cd026ca78c40",
+        "assertions": [
+          {
+            "assertion": "status is 201 Created",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "6e448b60-2029-4887-84dc-c1139cf86ff0",
+          "length": 6,
+          "cycles": 1,
+          "position": 4,
+          "iteration": 0,
+          "httpRequestId": "23996268-5bd7-4f6b-8672-d0f280ee3e2a"
+        },
+        "item": {
+          "id": "6d7aeb39-0f10-407c-ba1d-d5090bdfbcac",
+          "name": "201 a new client gets a new id, not a reused one",
+          "request": {
+            "description": {
+              "content": "Id sequences continue after the restart.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "clients"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"client_name\": \"After restart\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "a47e4945-32a0-4f0b-b8b2-64060a0da6af",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test(\"id is after the old client's id\", () => pm.expect(pm.response.json().client_id).to.be.above(Number(pm.environment.get(\"persistClientId\"))));"
+                ],
+                "_lastExecutionId": "0699af90-3d15-4621-b954-68facb5d9e86"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "Id sequences continue after the restart.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "clients"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "1373acec-246e-4890-8ef1-7af0d4f346c4",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            },
+            {
+              "key": "Content-Length",
+              "value": "32",
+              "system": true
+            }
+          ],
+          "method": "POST",
+          "body": {
+            "mode": "raw",
+            "raw": "{\"client_name\": \"After restart\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "99ed9c79-384b-4990-986a-9b8f521269a1",
+          "status": "Created",
+          "code": 201,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:37 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              99,
+              108,
+              105,
+              101,
+              110,
+              116,
+              95,
+              105,
+              100,
+              34,
+              58,
+              50,
+              44,
+              34,
+              99,
+              108,
+              105,
+              101,
+              110,
+              116,
+              95,
+              110,
+              97,
+              109,
+              101,
+              34,
+              58,
+              34,
+              65,
+              102,
+              116,
+              101,
+              114,
+              32,
+              114,
+              101,
+              115,
+              116,
+              97,
+              114,
+              116,
+              34,
+              44,
+              34,
+              97,
+              112,
+              105,
+              95,
+              107,
+              101,
+              121,
+              34,
+              58,
+              34,
+              54,
+              51,
+              101,
+              98,
+              53,
+              100,
+              56,
+              99,
+              45,
+              97,
+              56,
+              98,
+              57,
+              45,
+              52,
+              52,
+              48,
+              55,
+              45,
+              56,
+              50,
+              101,
+              54,
+              45,
+              100,
+              98,
+              53,
+              51,
+              101,
+              57,
+              98,
+              49,
+              56,
+              51,
+              50,
+              97,
+              34,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 11,
+          "responseSize": 94
+        },
+        "id": "6d7aeb39-0f10-407c-ba1d-d5090bdfbcac",
+        "assertions": [
+          {
+            "assertion": "status is 201 Created",
+            "skipped": false
+          },
+          {
+            "assertion": "id is after the old client's id",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "a48b356e-c1be-4a55-89c3-d3c45cf17d98",
+          "length": 6,
+          "cycles": 1,
+          "position": 5,
+          "iteration": 0,
+          "httpRequestId": "49f1f8ec-8817-46c4-baf6-eb447e52646c"
+        },
+        "item": {
+          "id": "e6aea1a4-77a1-4a91-870d-8f3a3dac0900",
+          "name": "200 the owner deletes the poll",
+          "request": {
+            "description": {
+              "content": "Clean-up; also shows ownership survived.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "polls",
+                "{{persistPollId}}"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{persistApiKey}}"
+              }
+            ],
+            "method": "DELETE"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "e5c58d59-8213-45a6-827e-8c711399b2c0",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(\"3 ballots removed\", () => pm.expect(pm.response.json().ballots_deleted).to.eql(3));"
+                ],
+                "_lastExecutionId": "2cec2987-f592-408d-b2ae-f07a886fb585"
+              }
+            }
+          ]
+        },
+        "request": {
+          "description": {
+            "content": "Clean-up; also shows ownership survived.",
+            "type": "text/plain"
+          },
+          "url": {
+            "protocol": "http",
+            "port": "8080",
+            "path": [
+              "polls",
+              "1"
+            ],
+            "host": [
+              "localhost"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "X-API-Key",
+              "value": "92a167b0-54ec-4ebb-aaac-667d128bbcbc"
+            },
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "3606ba93-0e29-4650-8d27-2a0ce5661526",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "localhost:8080",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            }
+          ],
+          "method": "DELETE"
+        },
+        "response": {
+          "id": "cb7049d5-10d1-4abc-97a0-ce0fc9b6510b",
+          "status": "OK",
+          "code": 200,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "Date",
+              "value": "Tue, 08 Dec 2026 00:52:37 GMT"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=60"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              112,
+              111,
+              108,
+              108,
+              95,
+              105,
+              100,
+              34,
+              58,
+              49,
+              44,
+              34,
+              98,
+              97,
+              108,
+              108,
+              111,
+              116,
+              115,
+              95,
+              100,
+              101,
+              108,
+              101,
+              116,
+              101,
+              100,
+              34,
+              58,
+              51,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 196,
+          "responseSize": 33
+        },
+        "id": "e6aea1a4-77a1-4a91-870d-8f3a3dac0900",
+        "assertions": [
+          {
+            "assertion": "status is 200 OK",
+            "skipped": false
+          },
+          {
+            "assertion": "3 ballots removed",
+            "skipped": false
+          }
+        ]
+      }
+    ],
+    "transfers": {
+      "responseTotal": 729
+    },
+    "failures": [],
+    "error": null
+  }
+}

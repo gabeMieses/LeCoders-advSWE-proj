@@ -1,0 +1,216 @@
+{
+  "info": {
+    "name": "LeCoders poll-service - persistence part 2 (read after restart)",
+    "description": "Run after restarting the service on the same database, with the environment that part 1 exported. AI-generated with Claude Code (Opus 5.5); reviewed and tested by JB Diei.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "200 the poll is still there, owned by the same key",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+              "",
+              "pm.test(\"same poll, same owner\", () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.question).to.eql(\"Does data survive a restart?\");",
+              "    pm.expect(body.options.map(o => o.text)).to.eql([\"Yes\", \"No\"]);",
+              "    pm.expect(body.closing_time).to.eql(\"2099-01-01T00:00:00Z\");",
+              "    pm.expect(body.is_owner).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}",
+        "description": "The client key and the poll both survived."
+      }
+    },
+    {
+      "name": "200 the ballots are still counted",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+              "",
+              "pm.test(\"2 ballots, both for option 0\", () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.total_ballots).to.eql(2);",
+              "    pm.expect(body.winning_option_id).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}/results?counting_method=plurality",
+        "description": "Ballots cast before the restart."
+      }
+    },
+    {
+      "name": "400 a voter from before the restart cannot vote again",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 400 Bad Request\", () => pm.response.to.have.status(400));",
+              "",
+              "pm.test(\"message: voter before-restart-1 has already voted on this poll\", () => {",
+              "    pm.expect(pm.response.json().message).to.eql(\"voter before-restart-1 has already voted on this poll\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}/ballots",
+        "description": "The one-vote rule survives the restart.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"voter_id\": \"before-restart-1\", \"ranked_option_ids\": [1]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "201 a new voter can still vote",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}/ballots",
+        "description": "The poll keeps working.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"voter_id\": \"after-restart\", \"ranked_option_ids\": [1]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "201 a new client gets a new id, not a reused one",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 201 Created\", () => pm.response.to.have.status(201));",
+              "",
+              "pm.test(\"id is after the old client's id\", () => pm.expect(pm.response.json().client_id).to.be.above(Number(pm.environment.get(\"persistClientId\"))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/clients",
+        "description": "Id sequences continue after the restart.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"client_name\": \"After restart\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "200 the owner deletes the poll",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status is 200 OK\", () => pm.response.to.have.status(200));",
+              "",
+              "pm.test(\"3 ballots removed\", () => pm.expect(pm.response.json().ballots_deleted).to.eql(3));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{persistApiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/polls/{{persistPollId}}",
+        "description": "Clean-up; also shows ownership survived."
+      }
+    }
+  ]
+}
